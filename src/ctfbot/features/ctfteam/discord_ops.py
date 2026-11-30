@@ -191,6 +191,10 @@ async def archive_discussion_channel(
             overwrite.update(manage_channels=True)
             overwrites[bot_member] = overwrite
         await discussion.edit(category=archive_category, overwrites=overwrites)
+        # Changing only the category leaves the old position, so Discord may show the
+        # channel anywhere in the archive. edit(position=...) is not used because it
+        # takes a guild-wide index and renumbers every text channel in the guild.
+        await discussion.move(end=True, category=archive_category)
         return True
     except discord.NotFound:
         # Already gone: success, keeps the periodic loop idempotent (docs/design.md)

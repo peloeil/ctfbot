@@ -49,7 +49,7 @@ close は毎分ループからリトライされるため、以下の順序で�
 
 close と同じく「Discord リソース → DB → 通知」の順で行う。archive カテゴリ（`settings.ctfteam_archive_category_id`）が解決できなければその時点で失敗（DB 未更新、リトライ対象）。それ以外のリソース操作は途中で失敗しても最後まで試行し、**すべて成功した場合のみ** DB を更新する:
 
-1. discussion チャンネルの archive（`NotFound` は成功扱い）: archive カテゴリへの移動と権限更新を一度の編集で行う。`@everyone` を読み取り専用にし、募集ロールと作成者の overwrite を削除する。bot の overwrite は維持し、`manage_channels` を付与する
+1. discussion チャンネルの archive（`NotFound` は成功扱い）: archive カテゴリへの移動と権限更新を一度の編集で行い、続けてカテゴリ末尾へ並べ替える。archive カテゴリは archive した順に並ぶ。`@everyone` を読み取り専用にし、募集ロールと作成者の overwrite を削除する。bot の overwrite は維持し、`manage_channels` を付与する。並べ替えだけが失敗した場合も全体を失敗として再試行する
 2. voice チャンネルが残っていれば削除（`NotFound` は成功扱い）
 3. ロールを削除（既に存在しなければ成功扱い）
 4. `mark_archived`（`archived_at_unix IS NULL` 条件付き UPDATE による atomic claim）で DB に記録

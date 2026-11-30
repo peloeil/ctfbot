@@ -24,6 +24,7 @@ class ArchiveTestCase(CTFTeamTestCase):
         self.discussion = mock.Mock(spec=discord.TextChannel)
         self.discussion.guild = guild
         self.discussion.edit = mock.AsyncMock()
+        self.discussion.move = mock.AsyncMock()
         self.discussion.send = mock.AsyncMock()
         self.role = mock.Mock(spec=discord.Role, id=4)
         self.role.delete = mock.AsyncMock()
@@ -86,6 +87,17 @@ class ArchiveCommandTest(ArchiveTestCase):
         self.assertIsNotNone(self.archived())
         self.discussion.send.assert_awaited_once_with(ARCHIVED_NOTICE)
         self.assert_audited("ctfteam archive")
+
+    async def test_archive_requests_moving_channel_to_end_of_archive_category(
+        self,
+    ) -> None:
+        self.create_closed()
+
+        await self.archive(self.make_interaction(guild=self.make_guild()))
+
+        self.discussion.move.assert_awaited_once_with(
+            end=True, category=self.archive_category
+        )
 
     async def test_archived_channel_is_read_only_for_everyone(self) -> None:
         self.create_closed()
@@ -207,6 +219,17 @@ class ArchiveCommandTest(ArchiveTestCase):
         self.assertIsNone(self.archived())
         self.discussion.send.assert_not_awaited()
         self.assert_not_audited()
+
+    async def test_reorder_failure_keeps_campaign_unarchived(self) -> None:
+        self.create_closed()
+        interaction = self.make_interaction(guild=self.make_guild())
+        self.discussion.move.side_effect = http_error(discord.HTTPException, 500)
+
+        with self.assertLogs("ctfbot", level="ERROR"):
+            await self.archive(interaction)
+
+        self.assertIsNone(self.archived())
+        self.discussion.send.assert_not_awaited()
 
     async def test_voice_delete_failure_keeps_campaign_unarchived(self) -> None:
         self.create_closed()
