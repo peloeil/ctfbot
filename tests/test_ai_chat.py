@@ -1,6 +1,8 @@
 import asyncio
 import datetime
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
@@ -9,9 +11,10 @@ from zoneinfo import ZoneInfo
 import discord
 import requests
 
+from ctfbot.db import Database
 from ctfbot.errors import ExternalAPIError, RepositoryError
+from ctfbot.features import ai_chat
 from ctfbot.features.ai_chat import (
-    MAX_MONTHLY_REQUESTS,
     SYSTEM_PROMPT,
     AIChat,
     ChatCompletionClient,
@@ -125,7 +128,6 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.bot.user.id = 42
         self.tzinfo = datetime.timezone(datetime.timedelta(hours=9))
         self.db = mock.Mock()
-        self.db.count_ai_chat_requests.return_value = 0
         self.bot.runtime = self._runtime(api_key="secret")
         self.bot.get_context = mock.AsyncMock(
             return_value=SimpleNamespace(command=None)
@@ -348,24 +350,41 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             task.cancel()
         self.db.record_ai_chat_request.assert_not_called()
 
-    async def test_user_at_the_monthly_limit_is_told_without_calling_the_api(
+    def _use_database(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = cast(Any, Database(str(Path(tmp.name) / "test.db")))
+        self.bot.runtime = self._runtime(api_key="secret")
+        self.chat = AIChat(cast(Any, self.bot))
+
+    async def _ask(self, author_id: int = 123) -> str:
+        message = self._message(author_id=author_id)
+        await self.chat.on_message(cast(Any, message))
+        return message.reply.await_args.args[0]
+
+    async def test_monthly_limit_refuses_only_after_it_is_used_up(self) -> None:
+        self._use_database()
+        client = self._answer_with()
+        with mock.patch.object(ai_chat, "MAX_MONTHLY_REQUESTS", 2):
+            self.assertEqual(await self._ask(), "回答")
+            self.assertEqual(await self._ask(), "回答")
+            self.assertEqual(
+                await self._ask(),
+                "今月の利用上限（2 回）に達しました。翌月にリセットされます。",
+            )
+            self.assertEqual(await self._ask(author_id=456), "回答")
+        self.assertEqual(client.complete.call_count, 3)
+
+    async def test_requests_made_without_limit_count_once_limit_is_enabled(
         self,
     ) -> None:
-        client = self._answer_with()
-        self.db.count_ai_chat_requests.return_value = MAX_MONTHLY_REQUESTS
-        await self.chat.on_message(cast(Any, self.message))
-        client.complete.assert_not_called()
-        self.db.record_ai_chat_request.assert_not_called()
-        self.assertEqual(
-            self.message.reply.await_args.args[0],
-            "今月の利用上限（30 回）に達しました。翌月にリセットされます。",
-        )
-
-    async def test_user_one_below_the_monthly_limit_is_answered(self) -> None:
+        self._use_database()
         self._answer_with()
-        self.db.count_ai_chat_requests.return_value = MAX_MONTHLY_REQUESTS - 1
-        await self.chat.on_message(cast(Any, self.message))
-        self.assertEqual(self.message.reply.await_args.args[0], "回答")
+        with mock.patch.object(ai_chat, "MAX_MONTHLY_REQUESTS", None):
+            for _ in range(3):
+                self.assertEqual(await self._ask(), "回答")
+        with mock.patch.object(ai_chat, "MAX_MONTHLY_REQUESTS", 3):
+            self.assertIn("利用上限", await self._ask())
 
     async def test_failure_does_not_record_usage(self) -> None:
         self.chat.client = mock.Mock()

@@ -18,7 +18,9 @@ from ctfbot.runtime import get_runtime
 SYSTEM_PROMPT = "日本語で簡潔に答えてください。回答は 1500 文字以内にしてください。"
 MAX_PROMPT_LENGTH = 2000
 MAX_CONCURRENT_REQUESTS = 2
-MAX_MONTHLY_REQUESTS = 30
+# None で無制限。月の途中で上限を有効にしても当月分を数えられるよう、
+# 利用回数は上限の有無にかかわらず記録する。
+MAX_MONTHLY_REQUESTS: int | None = None
 
 
 def parse_prompt(content: str, bot_id: int, role_id: int | None) -> str | None:
@@ -159,16 +161,17 @@ class AIChat(commands.Cog):
                 )
                 return
             period = self._current_period()
-            used = await asyncio.to_thread(
-                self.db.count_ai_chat_requests, message.author.id, period
-            )
-            if used >= MAX_MONTHLY_REQUESTS:
-                await self._reply(
-                    message,
-                    f"今月の利用上限（{MAX_MONTHLY_REQUESTS} 回）に達しました。"
-                    "翌月にリセットされます。",
+            if MAX_MONTHLY_REQUESTS is not None:
+                used = await asyncio.to_thread(
+                    self.db.count_ai_chat_requests, message.author.id, period
                 )
-                return
+                if used >= MAX_MONTHLY_REQUESTS:
+                    await self._reply(
+                        message,
+                        f"今月の利用上限（{MAX_MONTHLY_REQUESTS} 回）に達しました。"
+                        "翌月にリセットされます。",
+                    )
+                    return
 
             self.active_users.add(message.author.id)
             try:
