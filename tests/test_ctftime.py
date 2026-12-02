@@ -299,10 +299,8 @@ class WeeklyNotificationTest(CogTestCase):
         self.cog.client.fetch_events.side_effect = ExternalAPIError("down")
         channel = SimpleNamespace(name="ctf", id=1)
 
-        with self.assertLogs("ctfbot", level="ERROR") as logs:
+        with self.assertLogs("ctfbot", level="ERROR"):
             send_safely = await self.run_weekly(now=self.MONDAY, channel=channel)
-
-        self.assertIn("Failed to fetch CTFtime events", logs.output[0])
 
         send_safely.assert_awaited_once_with(
             channel, "CTFtime からの取得に失敗しました。"

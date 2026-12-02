@@ -837,16 +837,19 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("new_user", self.db.list_alpacahack_users())
         self.log_audit.assert_not_awaited()
 
-    async def test_add_trims_whitespace_and_rejects_empty_username(self) -> None:
+    async def test_add_registers_username_without_surrounding_spaces(self) -> None:
         await self.invoke_add("  alice  ")
-        await self.invoke_add("   ")
 
         self.assertEqual(self.db.list_alpacahack_users(), ["alice"])
-        self.assertEqual(
-            self.send_interaction.await_args_list[-1].args,
-            (self.interaction, "ユーザー名が空です。"),
+
+    async def test_add_rejects_blank_username(self) -> None:
+        await self.invoke_add("   ")
+
+        self.assertEqual(self.db.list_alpacahack_users(), [])
+        self.send_interaction.assert_awaited_once_with(
+            self.interaction, "ユーザー名が空です。"
         )
-        self.log_audit.assert_awaited_once()
+        self.log_audit.assert_not_awaited()
 
     async def test_del_removes_registered_user_and_records_audit(self) -> None:
         self.db.add_alpacahack_user("alice", max_users=50)

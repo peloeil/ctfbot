@@ -1,6 +1,7 @@
-import logging
+import contextlib
 import signal
 import unittest
+from collections.abc import Generator
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
@@ -137,94 +138,117 @@ class AppTest(unittest.IsolatedAsyncioTestCase):
 
 
 class AppCommandErrorTest(unittest.IsolatedAsyncioTestCase):
-    async def test_unhandled_command_errors_get_ephemeral_messages(self) -> None:
+    async def asyncSetUp(self) -> None:
         with mock.patch("ctfbot.app.Database", return_value=mock.Mock()):
-            bot = create_bot(settings())
-        cooldown = discord.app_commands.Cooldown(1, 10)
-        cases = {
-            "cooldown": (
-                discord.app_commands.CommandOnCooldown(cooldown, 5),
-                "コマンドはクールダウン中です。",
-            ),
-            "missing permissions": (
-                discord.app_commands.MissingPermissions(["manage_guild"]),
-                "このコマンドを実行する権限がありません。",
-            ),
-            "other": (
-                discord.app_commands.AppCommandError("boom"),
-                "コマンド実行中にエラーが発生しました。",
-            ),
-        }
-        for label, (error, message) in cases.items():
-            with self.subTest(label):
-                interaction = mock.Mock()
-                with (
-                    mock.patch(
-                        "ctfbot.app.send_interaction", new_callable=mock.AsyncMock
-                    ) as send,
-                    self.assertLogs("ctfbot", level="DEBUG") as logs,
-                ):
-                    await bot.tree.on_error(interaction, error)
-                    # assertLogs fails when nothing is logged, so log a marker.
-                    logging.getLogger("ctfbot").debug("handled")
-                send.assert_awaited_once_with(interaction, message)
-                logged_error = any(r.levelno >= logging.ERROR for r in logs.records)
-                self.assertEqual(logged_error, label == "other")
+            self.bot = create_bot(settings())
+        self.interaction = mock.Mock()
+        self.send = self.enterContext(
+            mock.patch("ctfbot.app.send_interaction", new_callable=mock.AsyncMock)
+        )
+
+    async def test_cooldown_is_answered_without_error_log(self) -> None:
+        error = discord.app_commands.CommandOnCooldown(
+            discord.app_commands.Cooldown(1, 10), 5
+        )
+
+        with self.assertNoLogs("ctfbot", level="ERROR"):
+            await self.bot.tree.on_error(self.interaction, error)
+
+        self.send.assert_awaited_once_with(
+            self.interaction, "コマンドはクールダウン中です。"
+        )
+
+    async def test_missing_permissions_is_answered_without_error_log(self) -> None:
+        error = discord.app_commands.MissingPermissions(["manage_guild"])
+
+        with self.assertNoLogs("ctfbot", level="ERROR"):
+            await self.bot.tree.on_error(self.interaction, error)
+
+        self.send.assert_awaited_once_with(
+            self.interaction, "このコマンドを実行する権限がありません。"
+        )
+
+    async def test_unexpected_error_is_logged_and_answered_generically(self) -> None:
+        error = discord.app_commands.AppCommandError("boom")
+
+        with self.assertLogs("ctfbot", level="ERROR"):
+            await self.bot.tree.on_error(self.interaction, error)
+
+        self.send.assert_awaited_once_with(
+            self.interaction, "コマンド実行中にエラーが発生しました。"
+        )
+
+
+@contextlib.contextmanager
+def press_ctrl_c_during_run() -> Generator[mock.Mock]:
+    """Make CTFBot.run deliver one SIGINT; yields the handler installed before."""
+    previous = mock.Mock()
+    original = signal.signal(signal.SIGINT, previous)
+
+    def run(*args: object, **kwargs: object) -> None:
+        handler = signal.getsignal(signal.SIGINT)
+        assert callable(handler)
+        handler(signal.SIGINT, None)
+
+    try:
+        with mock.patch.object(CTFBot, "run", side_effect=run):
+            yield previous
+    finally:
+        signal.signal(signal.SIGINT, original)
 
 
 class StatusNotificationTest(unittest.IsolatedAsyncioTestCase):
-    def bot(self) -> CTFBot:
-        return CTFBot(BotRuntime(settings=settings(), db=mock.Mock()))
+    async def asyncSetUp(self) -> None:
+        self.bot = CTFBot(BotRuntime(settings=settings(), db=mock.Mock()))
+        self.channel = mock.Mock()
+        self.enterContext(
+            mock.patch(
+                "ctfbot.app.resolve_messageable",
+                new_callable=mock.AsyncMock,
+                return_value=self.channel,
+            )
+        )
+        self.send = self.enterContext(
+            mock.patch("ctfbot.app.send_safely", new_callable=mock.AsyncMock)
+        )
+        self.enterContext(
+            mock.patch.object(commands.Bot, "close", new_callable=mock.AsyncMock)
+        )
+
+    def sent_texts(self) -> list[str]:
+        return [call.args[1] for call in self.send.await_args_list]
 
     async def test_connection_is_announced_only_on_first_ready(self) -> None:
-        bot = self.bot()
-        with (
-            mock.patch.object(
-                CTFBot, "_send_status", new_callable=mock.AsyncMock
-            ) as send,
-            self.assertLogs("ctfbot", level="INFO"),
-        ):
-            await bot.on_ready()
-            await bot.on_ready()
+        with self.assertLogs("ctfbot", level="INFO"):
+            await self.bot.on_ready()
+            await self.bot.on_ready()
 
-        send.assert_awaited_once()
-        self.assertIn("接続しました", send.call_args.args[0])
+        self.assertEqual(len(self.sent_texts()), 1)
+        self.assertIn("接続しました", self.sent_texts()[0])
 
-    async def test_stop_is_announced_only_when_sigint_requested_shutdown(
-        self,
-    ) -> None:
-        for sigint, expected in ((True, 1), (False, 0)):
-            with self.subTest(sigint=sigint):
-                bot = self.bot()
-                if sigint:
-                    bot.mark_shutdown_requested()
-                with (
-                    mock.patch.object(
-                        CTFBot, "_send_status", new_callable=mock.AsyncMock
-                    ) as send,
-                    mock.patch.object(
-                        commands.Bot, "close", new_callable=mock.AsyncMock
-                    ),
-                ):
-                    await bot.close()
-                self.assertEqual(send.await_count, expected)
+    async def test_stop_is_announced_after_sigint(self) -> None:
+        self.enterContext(press_ctrl_c_during_run())
+        run_bot(self.bot)
+
+        await self.bot.close()
+
+        self.assertEqual(len(self.sent_texts()), 1)
+        self.assertIn("停止します", self.sent_texts()[0])
+
+    async def test_stop_is_not_announced_without_sigint(self) -> None:
+        await self.bot.close()
+
+        self.send.assert_not_awaited()
 
 
 class RunBotTest(unittest.TestCase):
-    def test_sigint_marks_shutdown_and_previous_handler_is_restored(self) -> None:
+    def test_sigint_reaches_previous_handler_which_is_restored_after_run(
+        self,
+    ) -> None:
         bot = CTFBot(BotRuntime(settings=settings(), db=mock.Mock()))
-        previous = mock.Mock()
-        original = signal.signal(signal.SIGINT, previous)
-        self.addCleanup(signal.signal, signal.SIGINT, original)
 
-        def run(*args: object, **kwargs: object) -> None:
-            handler = signal.getsignal(signal.SIGINT)
-            assert callable(handler)
-            handler(signal.SIGINT, None)
-
-        with mock.patch.object(CTFBot, "run", side_effect=run):
+        with press_ctrl_c_during_run() as previous:
             run_bot(bot)
 
-        self.assertTrue(bot._shutdown_requested_by_sigint)
-        previous.assert_called_once_with(signal.SIGINT, None)
-        self.assertIs(signal.getsignal(signal.SIGINT), previous)
+            previous.assert_called_once_with(signal.SIGINT, None)
+            self.assertIs(signal.getsignal(signal.SIGINT), previous)

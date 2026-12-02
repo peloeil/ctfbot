@@ -304,23 +304,29 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
         member.remove_roles.assert_awaited_once_with(admin_role)
         self.assertIsNone(self.db.get_sudo_grant(USER_ID))
 
-    async def test_unsudo_treats_already_gone_role_as_removed(self) -> None:
-        for case in ("role deleted", "removal not found"):
-            with self.subTest(case=case):
-                self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
-                self.send_interaction.reset_mock()
-                interaction, guild, member, _ = self.make_interaction()
-                if case == "role deleted":
-                    guild.get_role.return_value = None
-                else:
-                    member.remove_roles.side_effect = not_found()
+    async def test_unsudo_succeeds_when_granted_role_was_deleted(self) -> None:
+        self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
+        interaction, guild, _, _ = self.make_interaction()
+        guild.get_role.return_value = None
 
-                await self.run_unsudo(interaction)
+        await self.run_unsudo(interaction)
 
-                self.assertIsNone(self.db.get_sudo_grant(USER_ID))
-                self.send_interaction.assert_awaited_once_with(
-                    interaction, "⏬ 管理者ロールを解除しました。"
-                )
+        self.assertIsNone(self.db.get_sudo_grant(USER_ID))
+        self.send_interaction.assert_awaited_once_with(
+            interaction, "⏬ 管理者ロールを解除しました。"
+        )
+
+    async def test_unsudo_succeeds_when_role_is_already_removed(self) -> None:
+        self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
+        interaction, _, member, _ = self.make_interaction()
+        member.remove_roles.side_effect = not_found()
+
+        await self.run_unsudo(interaction)
+
+        self.assertIsNone(self.db.get_sudo_grant(USER_ID))
+        self.send_interaction.assert_awaited_once_with(
+            interaction, "⏬ 管理者ロールを解除しました。"
+        )
 
     async def test_unsudo_without_grant_reports_not_elevated(self) -> None:
         interaction, _, member, _ = self.make_interaction()
