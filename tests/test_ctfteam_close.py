@@ -210,7 +210,8 @@ class CloseExpiredCampaignsLoopTest(CloseTestCase):
         self.create_active(end_at_unix=200)
         self.bot.get_guild.return_value = None
 
-        await self.run_loop()
+        with self.assertLogs("ctfbot", level="WARNING"):
+            await self.run_loop()
 
         self.assertIsNotNone(self.db.find_active_campaign_by_name(ctf_name="Example"))
 

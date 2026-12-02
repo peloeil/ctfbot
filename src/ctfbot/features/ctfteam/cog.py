@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Sequence
 
 import discord
 from discord import app_commands
@@ -497,18 +498,25 @@ class CTFTeamCampaigns(
         if isinstance(disc_ch, discord.TextChannel):
             await discord_ops.send_join_announcement(disc_ch, member, found.ctf_name)
 
+    def _find_loop_guild(
+        self, due: Sequence[object], pending: str
+    ) -> discord.Guild | None:
+        guild = self.bot.get_guild(self.settings.guild_id)
+        if guild is None and due:
+            logger.warning(
+                "Guild not found; %s pending: guild=%s",
+                pending,
+                format_log_guild(None, self.settings.guild_id),
+            )
+        return guild
+
     @tasks.loop(minutes=1)
     async def start_due_campaigns(self) -> None:
         try:
             now = campaign.now_unix()
             due = await asyncio.to_thread(self.db.list_due_starts, now)
-            guild = self.bot.get_guild(self.settings.guild_id)
+            guild = self._find_loop_guild(due, "start notifications")
             if guild is None:
-                if due:
-                    logger.warning(
-                        "Guild not found; start notifications pending: guild=%s",
-                        format_log_guild(None, self.settings.guild_id),
-                    )
                 return
             for item in due:
                 disc_ch = (
@@ -540,10 +548,11 @@ class CTFTeamCampaigns(
         try:
             now = campaign.now_unix()
             due = await asyncio.to_thread(self.db.list_due_campaigns, now)
-            guild = self.bot.get_guild(self.settings.guild_id)
+            guild = self._find_loop_guild(due, "closes")
+            if guild is None:
+                return
             for item in due:
-                if guild is not None:
-                    await self._close_campaign_resources(guild, item)
+                await self._close_campaign_resources(guild, item)
         except Exception:
             logger.exception("Error in close_expired_campaigns")
 
@@ -556,10 +565,11 @@ class CTFTeamCampaigns(
         try:
             now = campaign.now_unix()
             due = await asyncio.to_thread(self.db.list_due_archives, now)
-            guild = self.bot.get_guild(self.settings.guild_id)
+            guild = self._find_loop_guild(due, "archives")
+            if guild is None:
+                return
             for item in due:
-                if guild is not None:
-                    await self._archive_campaign_resources(guild, item)
+                await self._archive_campaign_resources(guild, item)
         except Exception:
             logger.exception("Error in archive_closed_campaigns")
 

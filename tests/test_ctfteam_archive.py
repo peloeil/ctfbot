@@ -342,6 +342,15 @@ class ArchiveClosedCampaignsLoopTest(ArchiveTestCase):
         self.assertIsNotNone(due)
         self.assertIsNotNone(waiting)
 
+    async def test_missing_guild_leaves_campaign_unarchived_for_retry(self) -> None:
+        self.create_closed(archive_at_unix=300)
+        self.bot.get_guild.return_value = None
+
+        with self.assertLogs("ctfbot", level="WARNING"):
+            await self.cog.archive_closed_campaigns.coro(self.cog)
+
+        self.assertIsNone(self.archived())
+
     async def test_failed_archive_is_retried_on_next_run(self) -> None:
         self.create_closed()
         self.bot.get_guild.return_value = self.make_guild()
