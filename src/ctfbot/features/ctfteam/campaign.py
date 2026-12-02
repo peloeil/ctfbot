@@ -39,7 +39,9 @@ def parse_campaign_draft(
     if not normalized_name:
         raise ServiceError("CTF名を入力してください。")
     if len(normalized_name) > MAX_CTF_NAME_LENGTH:
-        raise ServiceError("CTF名が長すぎます。60文字以内で入力してください。")
+        raise ServiceError(
+            f"CTF名が長すぎます。{MAX_CTF_NAME_LENGTH}文字以内で入力してください。"
+        )
 
     start_at = parse_datetime(start_at_raw, timezone)
     end_at_unix = None
@@ -67,7 +69,8 @@ def ensure_campaign_can_be_created(
 ) -> None:
     if db.count_active_campaigns_by_creator(created_by) >= MAX_ACTIVE_PER_USER:
         raise ServiceError(
-            "同時に作成できる active 募集数の上限に達しています。(上限: 5)"
+            "同時に作成できる active 募集数の上限に達しています。"
+            f"(上限: {MAX_ACTIVE_PER_USER})"
         )
     if db.has_active_campaign_with_name(draft.ctf_name):
         raise ServiceError(

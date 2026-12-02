@@ -4,6 +4,7 @@ from discord.ext import commands
 
 from ctfbot.errors import ServiceError
 from ctfbot.helpers import (
+    MAX_CHANNEL_NAME_LENGTH,
     log_audit,
     normalize_channel_name,
     require_guild,
@@ -46,7 +47,8 @@ class TimesChannels(
         description="timesカテゴリにテキストチャンネルを作成します。",
         extras={
             "help": "指定した名前で times カテゴリにテキストチャンネルを作成します。\n"
-            "名前は英小文字・数字・ハイフンに整え、最大 100 文字にします。"
+            "名前は英小文字・数字・ハイフンに整え、"
+            f"最大 {MAX_CHANNEL_NAME_LENGTH} 文字にします。"
             "同名のチャンネルがあれば、そのチャンネルを案内します。\n"
             "閲覧・投稿の権限はカテゴリから引き継ぎます。"
         },

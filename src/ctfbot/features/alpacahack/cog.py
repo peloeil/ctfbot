@@ -38,6 +38,7 @@ _MAX_USERS = 50
 _EMBED_TOTAL_LIMIT = 6000
 _FINAL_FIELD_RESERVE = 1100  # Room for the final summary field (name + value)
 _DAILY_DESCRIPTION_LIMIT = 3500
+_SCRAPE_COOLDOWN_SECONDS = 60.0
 
 
 def _build_summary_embed(summary: WeeklySolveSummary) -> discord.Embed:
@@ -279,8 +280,9 @@ class Alpacahack(
         description="AlpacaHackユーザーを登録します。",
         extras={
             "help": "週次の solve 集計対象に AlpacaHack のユーザー名を登録します。\n"
-            "名前は 32 文字以内の半角英数字・ハイフン・アンダースコアで指定します。"
-            "最大 50 人まで登録でき、重複登録はできません。"
+            f"名前は {_MAX_USERNAME_LENGTH} 文字以内の半角英数字・"
+            "ハイフン・アンダースコアで指定します。"
+            f"最大 {_MAX_USERS} 人まで登録でき、重複登録はできません。"
         },
     )
     @app_commands.describe(username="AlpacaHackのユーザー名")
@@ -295,7 +297,8 @@ class Alpacahack(
         if len(name) > _MAX_USERNAME_LENGTH or not _USERNAME_PATTERN.fullmatch(name):
             await send_interaction(
                 interaction,
-                "ユーザー名は 32 文字以内の英数字と `-` `_` で入力してください。",
+                f"ユーザー名は {_MAX_USERNAME_LENGTH} 文字以内の英数字と"
+                " `-` `_` で入力してください。",
             )
             return
         try:
@@ -303,7 +306,9 @@ class Alpacahack(
                 self.db.add_alpacahack_user, name, max_users=_MAX_USERS
             )
         except ConflictError:
-            await send_interaction(interaction, "登録数が上限(50人)に達しています。")
+            await send_interaction(
+                interaction, f"登録数が上限({_MAX_USERS}人)に達しています。"
+            )
             return
         if created:
             await send_interaction(interaction, f"`{name}` を登録しました。")
@@ -374,10 +379,10 @@ class Alpacahack(
             "help": "登録ユーザー全員の今週の solve 数と問題へのリンクを"
             "チャンネルに公開します。\n"
             "集計期間は bot の設定タイムゾーンで月曜〜日曜です。"
-            "サーバー全体で 60 秒に 1 回実行できます。"
+            f"サーバー全体で {_SCRAPE_COOLDOWN_SECONDS:.0f} 秒に 1 回実行できます。"
         },
     )
-    @app_commands.checks.cooldown(1, 60.0, key=lambda i: i.guild_id)
+    @app_commands.checks.cooldown(1, _SCRAPE_COOLDOWN_SECONDS, key=lambda i: i.guild_id)
     async def show_solves(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None:
             await send_interaction(interaction, "サーバー内で実行してください。")
@@ -397,11 +402,11 @@ class Alpacahack(
         extras={
             "help": "公開中の Daily AlpacaHack の概要、出題期間、"
             "添付ファイルへのリンクをチャンネルに公開します。\n"
-            "サーバー全体で 60 秒に 1 回実行できます。"
+            f"サーバー全体で {_SCRAPE_COOLDOWN_SECONDS:.0f} 秒に 1 回実行できます。"
             "定期通知の送信状況は変更しません。"
         },
     )
-    @app_commands.checks.cooldown(1, 60.0, key=lambda i: i.guild_id)
+    @app_commands.checks.cooldown(1, _SCRAPE_COOLDOWN_SECONDS, key=lambda i: i.guild_id)
     async def show_daily(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None:
             await send_interaction(interaction, "サーバー内で実行してください。")
