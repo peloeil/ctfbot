@@ -11,6 +11,7 @@ from discord.ext import commands, tasks
 
 from ctfbot.errors import ExternalAPIError
 from ctfbot.helpers import (
+    MAX_EMBED_DESCRIPTION_LENGTH,
     format_log_channel,
     format_log_user,
     is_markdown_link_safe,
@@ -132,7 +133,7 @@ def _build_events_embed(events: list[CTFEvent], window_days: int) -> discord.Emb
             f"{link_line}"
         )
         candidate = "\n\n".join([*lines, block])
-        if len(candidate) > 4096:
+        if len(candidate) > MAX_EMBED_DESCRIPTION_LENGTH:
             break
         lines.append(block)
     embed.description = "\n\n".join(lines)

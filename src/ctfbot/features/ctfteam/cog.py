@@ -15,6 +15,7 @@ from ctfbot.features.ctfteam.models import (
     ClosedCampaign,
 )
 from ctfbot.helpers import (
+    MAX_EMBED_DESCRIPTION_LENGTH,
     fetch_member,
     format_log_channel,
     format_log_guild,
@@ -30,7 +31,7 @@ from ctfbot.log import logger
 from ctfbot.runtime import get_runtime
 
 REACTION_EMOJI = "✅"
-_OMISSION_RESERVE = 30  # Room for the omission line under the 4096-char limit
+_OMISSION_RESERVE = 30  # Room for the omission line under the embed limit
 
 ROLE_COLOR_SUGGESTIONS = (
     ("🟥 Red", "#ef4444"),
@@ -801,7 +802,11 @@ def _build_campaigns_embed(
                 f"archive予定: {format_timestamp_with_relative(item.archive_at_unix)}"
             )
         block = "\n".join(block_lines)
-        limit = 4096 if index == len(campaigns) else 4096 - _OMISSION_RESERVE
+        limit = (
+            MAX_EMBED_DESCRIPTION_LENGTH
+            if index == len(campaigns)
+            else MAX_EMBED_DESCRIPTION_LENGTH - _OMISSION_RESERVE
+        )
         candidate = "\n\n".join([*lines, block])
         if len(candidate) > limit:
             remaining = len(campaigns) - (len(lines) - 1)

@@ -157,7 +157,9 @@ class AIChat(commands.Cog):
                 await self._reply(message, "メンションに続けて質問を書いてください。")
                 return
             if len(prompt) > MAX_PROMPT_LENGTH:
-                await self._reply(message, "質問は 2000 文字以内にしてください。")
+                await self._reply(
+                    message, f"質問は {MAX_PROMPT_LENGTH} 文字以内にしてください。"
+                )
                 return
             if message.author.id in self.active_users:
                 await self._reply(message, "前の質問に回答中です。")
