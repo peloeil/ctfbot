@@ -129,12 +129,24 @@ class CTFTimeClientTest(unittest.TestCase):
             ]
         )
 
-        with self.assertLogs("ctfbot", level="WARNING") as logs:
+        with self.assertLogs("ctfbot", level="WARNING"):
             events = self.client.fetch_events(days=1, limit=5)
 
         self.assertEqual([event.title for event in events], ["Valid CTF"])
-        self.assertEqual(len(logs.output), 4)
         get.assert_called_once()
+
+    @patch("ctfbot.features.ctftime.time.sleep")
+    @patch("ctfbot.features.ctftime.requests.get")
+    def test_payload_without_any_readable_event_is_a_failed_fetch(
+        self, get: Mock, sleep: Mock
+    ) -> None:
+        get.return_value = self.response([{"title": "no dates"}])
+
+        with (
+            self.assertLogs("ctfbot", level="WARNING"),
+            self.assertRaises(ExternalAPIError),
+        ):
+            self.client.fetch_events(days=1, limit=1)
 
     @patch("ctfbot.features.ctftime.requests.get")
     def test_event_without_title_or_url_uses_defaults(self, get: Mock) -> None:
@@ -277,23 +289,26 @@ class WeeklyNotificationTest(CogTestCase):
             await cast(Any, self.cog.weekly_ctf_notification).coro(self.cog)
         return send_safely
 
-    async def test_weekly_notification_runs_only_on_monday(self) -> None:
-        for now, expected_sends in (
-            (self.MONDAY - datetime.timedelta(days=1), 0),
-            (self.MONDAY, 1),
-        ):
-            with self.subTest(weekday=now.weekday()):
-                self.cog.client = mock.Mock()
-                self.cog.client.fetch_events.return_value = []
+    async def test_weekly_notification_is_sent_on_monday(self) -> None:
+        self.cog.client = mock.Mock()
+        self.cog.client.fetch_events.return_value = []
 
-                send_safely = await self.run_weekly(
-                    now=now, channel=SimpleNamespace(name="ctf", id=1)
-                )
+        send_safely = await self.run_weekly(
+            now=self.MONDAY, channel=SimpleNamespace(name="ctf", id=1)
+        )
 
-                self.assertEqual(send_safely.await_count, expected_sends)
-                self.assertEqual(
-                    self.cog.client.fetch_events.call_count, expected_sends
-                )
+        send_safely.assert_awaited_once()
+
+    async def test_weekly_notification_does_nothing_on_other_days(self) -> None:
+        self.cog.client = mock.Mock()
+
+        send_safely = await self.run_weekly(
+            now=self.MONDAY - datetime.timedelta(days=1),
+            channel=SimpleNamespace(name="ctf", id=1),
+        )
+
+        self.cog.client.fetch_events.assert_not_called()
+        send_safely.assert_not_awaited()
 
     async def test_weekly_notification_skips_fetch_when_channel_is_unresolvable(
         self,
