@@ -18,6 +18,8 @@ CURRENT_SCHEMA_VERSION = 10
 # therefore survive a replay (IF NOT EXISTS, idempotent predicates on data
 # changes). Table rebuilds copy explicit columns and leave index recreation to
 # the final _SCHEMA_DDL pass.
+# Schema v1 predates this chain: its _SCHEMA_DDL created alpacahack_user and
+# ctf_team_campaign (with guild_id), which later scripts rebuild.
 _MIGRATIONS: dict[int, str] = {
     1: """\
 CREATE TABLE IF NOT EXISTS audit_log_entry (
@@ -695,8 +697,8 @@ class Database:
                     ),
                 )
             except sqlite3.IntegrityError as exc:
-                # 同名 active の unique index 違反のみ ConflictError。
-                # それ以外の制約違反は _connection が RepositoryError に変換する
+                # Only the unique index on active names is a ConflictError; other
+                # constraint violations become RepositoryError in _connection.
                 if "ctfteam_campaign.ctf_name" not in str(exc):
                     raise
                 raise ConflictError("Active campaign already exists.") from exc

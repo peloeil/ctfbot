@@ -41,7 +41,7 @@ class CTFBot(commands.Bot):
         guild = discord.Object(id=self.runtime.settings.guild_id)
         self.tree.copy_global_to(guild=guild)
         synced = await self.tree.sync(guild=guild)
-        # setup_hook は接続前で guild キャッシュが空のため、名前は引けず ID のみ出す。
+        # The guild cache is empty before connecting, so only the ID is available.
         logger.info("Synced %s command(s) to guild: guild_id=%s", len(synced), guild.id)
 
     async def on_ready(self) -> None:
@@ -68,6 +68,8 @@ class CTFBot(commands.Bot):
     async def on_command_error(
         self, context: commands.Context, exception: commands.CommandError
     ) -> None:
+        # With the when_mentioned prefix, every AI chat mention is also parsed
+        # as a prefix command; its CommandNotFound is expected, not an error.
         if isinstance(exception, commands.CommandNotFound):
             return
         await super().on_command_error(context, exception)

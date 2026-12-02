@@ -19,7 +19,7 @@ def _target_name(entry: discord.AuditLogEntry) -> str | None:
 
 def _format_target_line(entry: discord.AuditLogEntry, target_id: int) -> str:
     target_type = entry.action.target_type
-    # message の entry.target は対象メッセージの作者
+    # For message actions, entry.target is the author of the affected message
     if target_type in ("user", "message"):
         return f"- 対象: <@{target_id}>"
     if target_type in ("channel", "thread"):

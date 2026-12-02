@@ -13,7 +13,7 @@ def ensure_project_venv() -> None:
 
 def main() -> None:
     ensure_project_venv()
-    # 依存の import 失敗より先に venv の判定結果を出すため、ここで import する
+    # Imported here so the venv check reports before any dependency import fails
     from ctfbot.app import create_bot, run_bot
 
     bot = create_bot()

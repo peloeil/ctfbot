@@ -16,6 +16,8 @@ _MAX_PAGES = 20
 _PAGE_SIZE = 10
 _DAILY_URL = "https://alpacahack.com/daily"
 _DAILY_CHALLENGE_PATH = re.compile(r"^/daily/challenges/[^/]+$")
+# Daily periods vary in length, so the site's own release and end times are
+# read rather than assuming a fixed duration.
 _DAILY_RELEASE_AT = re.compile(r'\\"releaseAt\\",\[\\"D\\",(\d+)\]')
 _DAILY_ACTIVE_ENDS_AT = re.compile(r'\\"activeEndsAt\\",\\"([^"\\]+)\\"')
 _ATTACHMENT_URL_PREFIX = "https://alpacahack-prod.s3.ap-northeast-1.amazonaws.com/"
@@ -127,6 +129,9 @@ class AlpacaHackClient:
             challenge_html,
             timezone=self._timezone,
         )
+        # The card reads author, title, categories..., difficulty, solve count.
+        # The title comes from the challenge page's <h1> instead, and the solve
+        # count is not shown.
         return DailyChallenge(
             title=title,
             url=challenge_url,
@@ -171,8 +176,8 @@ class AlpacaHackClient:
             records.extend(page_records)
             if len(page_records) < _PAGE_SIZE:
                 break
-            # Relies on AlpacaHack listing solves newest first; checking only the
-            # last row avoids parsing every page for users with long histories.
+            # Relies on AlpacaHack listing solves newest first, so the last row
+            # is the oldest on the page.
             if since and page_records[-1].solved_at.date() < since:
                 break
         return records
@@ -288,6 +293,7 @@ def _parse_solved_at(value: str, timezone: datetime.tzinfo) -> datetime.datetime
     date_str = match.group(1).replace("/", "-")
     raw = f"{date_str} {match.group(2)}"
     fmt = "%Y-%m-%d %H:%M:%S" if raw.count(":") == 2 else "%Y-%m-%d %H:%M"
+    # The aria-label carries a "GMT+0" suffix, so the time is read as UTC.
     try:
         parsed = datetime.datetime.strptime(raw, fmt).replace(tzinfo=datetime.UTC)
     except ValueError:

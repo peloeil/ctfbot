@@ -35,7 +35,6 @@ class PodmanEngine:
         self.ready_timeout = ready_timeout
         self.clock = clock
         self.sleep = sleep
-        # Serializes start and stop so they never interleave
         self.lock = asyncio.Lock()
         # Whether the server is believed to be up; dropped when a call fails
         self.running = False

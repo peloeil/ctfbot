@@ -44,6 +44,8 @@ def require_role_channel(
     return channel
 
 
+# Not helpers.normalize_channel_name: its ASCII-only rule turned CTF names
+# written in Japanese into the "ctf" fallback. times keeps the ASCII rule.
 def normalize_channel_name(ctf_name: str) -> str:
     normalized = re.sub(r"(?:[^\w-]|_)+", "-", ctf_name.lower())
     normalized = re.sub(r"-+", "-", normalized).strip("-")

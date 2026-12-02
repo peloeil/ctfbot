@@ -18,8 +18,8 @@ from ctfbot.runtime import get_runtime
 SYSTEM_PROMPT = "日本語で簡潔に答えてください。回答は 1500 文字以内にしてください。"
 MAX_PROMPT_LENGTH = 2000
 MAX_CONCURRENT_REQUESTS = 2
-# None で無制限。月の途中で上限を有効にしても当月分を数えられるよう、
-# 利用回数は上限の有無にかかわらず記録する。
+# None means unlimited. Usage is recorded either way so that a limit turned on
+# mid-month still counts the requests already made that month.
 MAX_MONTHLY_REQUESTS: int | None = None
 
 
@@ -193,7 +193,8 @@ class AIChat(commands.Cog):
                     )
                     await self._reply(message, "AI の応答を取得できませんでした。")
                 else:
-                    # 質問文は個人情報を含みうるため、利用者とチャンネルだけ残す。
+                    # The prompt may contain personal information, so only the
+                    # user and channel are logged.
                     logger.info(
                         "AI chat answered: message_id=%s user=%s channel=%s",
                         message.id,

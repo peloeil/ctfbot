@@ -98,8 +98,8 @@ def _fold(text: str) -> str:
     return unicodedata.normalize("NFKC", text).casefold()
 
 
-# VOICEVOX の話者には多数の感情・演技スタイルがある。選択候補は通常の
-# 読み上げに使うスタイルだけに絞り、似た名前のバリエーションで埋めない。
+# VOICEVOX speakers have many emotion and acting styles. Choices are limited to
+# the styles for plain reading so similar-named variants do not crowd them out.
 _NORMAL_STYLE_NAMES = frozenset({"ノーマル", "ふつう", "normal", "通常", "標準"})
 
 

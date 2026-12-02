@@ -16,6 +16,8 @@ from ctfbot.log import logger
 from ctfbot.podman import PodmanEngine
 from ctfbot.runtime import get_runtime
 
+# The llama.cpp server runs with --parallel 1 and serializes requests itself,
+# so this cap bounds how many wait on the server, not how many run at once.
 MAX_CONCURRENT_REQUESTS = 2
 # English runs 2-3x the characters of Japanese, so a longer input would not fit
 # in one Discord message after translation.
@@ -53,7 +55,7 @@ def validate_text(text: str, max_chars: int) -> str:
         raise ServiceError("翻訳するテキストを指定してください。")
     if len(stripped) > max_chars:
         raise ServiceError(f"翻訳できるのは {max_chars} 文字までです。")
-    # PFML3 の制御トークンを本文から注入させない。
+    # Keeps PFML3 control tokens from being injected through the text.
     if "<|plamo:" in stripped:
         raise ServiceError("翻訳できない文字列が含まれています。")
     return stripped

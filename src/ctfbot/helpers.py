@@ -170,7 +170,7 @@ async def log_audit(
         if interaction.channel_id is not None
         else "unknown"
     )
-    # AllowedMentions.none() で送信するためメンション表示でも通知は飛ばない
+    # Sent with AllowedMentions.none(), so the mention renders without notifying
     lines = [
         f"📝 <@{interaction.user.id}> "
         f"が {channel_ref} で "
