@@ -75,6 +75,17 @@ class TimesChannelsTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(send_message.await_args.args[0], "✅ <#101> を作成しました。")
 
+    async def test_create_times_name_does_not_end_with_dash_after_truncation(
+        self,
+    ) -> None:
+        category = self.make_category()
+        guild, create_text_channel = self.make_guild(category)
+        interaction, _ = self.make_interaction(guild)
+
+        await self.create(interaction, "a" * 99 + " b")
+
+        create_text_channel.assert_awaited_once_with(name="a" * 99, category=category)
+
     async def test_create_times_notifies_audit_channel(self) -> None:
         guild, _ = self.make_guild(self.make_category())
         interaction, _ = self.make_interaction(guild)

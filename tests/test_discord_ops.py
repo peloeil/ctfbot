@@ -82,6 +82,11 @@ class DiscordOpsTest(unittest.TestCase):
     def test_normalize_channel_name_falls_back_for_symbols(self) -> None:
         self.assertEqual(discord_ops.normalize_channel_name("!!!"), "ctf")
 
+    def test_normalize_channel_name_does_not_end_with_dash_after_truncation(
+        self,
+    ) -> None:
+        self.assertEqual(discord_ops.normalize_channel_name("a" * 99 + " b"), "a" * 99)
+
     def test_normalize_channel_name_truncates_to_100_characters(self) -> None:
         self.assertEqual(discord_ops.normalize_channel_name("A" * 101), "a" * 100)
 

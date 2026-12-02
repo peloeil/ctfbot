@@ -45,7 +45,7 @@ def format_log_guild(guild: object | None, guild_id: int | None = None) -> str:
 def normalize_channel_name(value: str) -> str:
     normalized = re.sub(r"[^a-z0-9\-]", "-", value.lower())
     normalized = re.sub(r"-+", "-", normalized).strip("-")
-    return normalized[:MAX_CHANNEL_NAME_LENGTH]
+    return normalized[:MAX_CHANNEL_NAME_LENGTH].rstrip("-")
 
 
 def require_guild(interaction: discord.Interaction) -> discord.Guild:

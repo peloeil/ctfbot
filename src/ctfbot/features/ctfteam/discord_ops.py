@@ -47,7 +47,7 @@ def require_role_channel(
 def normalize_channel_name(ctf_name: str) -> str:
     normalized = re.sub(r"(?:[^\w-]|_)+", "-", ctf_name.lower())
     normalized = re.sub(r"-+", "-", normalized).strip("-")
-    return normalized[:MAX_CHANNEL_NAME_LENGTH] or "ctf"
+    return normalized[:MAX_CHANNEL_NAME_LENGTH].rstrip("-") or "ctf"
 
 
 def pick_unique_channel_name(category: discord.CategoryChannel, base: str) -> str:
