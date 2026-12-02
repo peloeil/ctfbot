@@ -165,7 +165,7 @@ class CTFTimeClientTest(unittest.TestCase):
         sleep.assert_called_once_with(0.1)
 
 
-class ManualCheckTest(unittest.IsolatedAsyncioTestCase):
+class CogTestCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         tz = ZoneInfo("Asia/Tokyo")
         self.start = datetime.datetime(2026, 1, 1, tzinfo=tz)
@@ -173,6 +173,7 @@ class ManualCheckTest(unittest.IsolatedAsyncioTestCase):
         settings = SimpleNamespace(
             tzinfo=tz,
             ctftime_user_agent="ctfbot-test",
+            ctftime_channel_id=10,
             ctftime_notification_time=datetime.time(9, tzinfo=tz),
             ctftime_window_days=7,
             ctftime_event_limit=10,
@@ -190,6 +191,8 @@ class ManualCheckTest(unittest.IsolatedAsyncioTestCase):
         self.interaction.followup = mock.Mock()
         self.interaction.followup.send = mock.AsyncMock()
 
+
+class ManualCheckTest(CogTestCase):
     async def description_for(self, events: list[CTFEvent]) -> str:
         self.cog.client = mock.Mock()
         self.cog.client.fetch_events.return_value = events
@@ -238,3 +241,69 @@ class ManualCheckTest(unittest.IsolatedAsyncioTestCase):
 
         args, _ = self.interaction.followup.send.await_args
         self.assertEqual(args[0], "CTFtime からの取得に失敗しました。")
+
+
+class WeeklyNotificationTest(CogTestCase):
+    MONDAY = datetime.datetime(2026, 1, 5, 9, tzinfo=datetime.UTC)
+
+    async def run_weekly(self, *, now: datetime.datetime, channel: object) -> Mock:
+        """Run the weekly loop as if `now` were the current time."""
+        self.enterContext(
+            patch(
+                "ctfbot.features.ctftime.resolve_messageable",
+                new_callable=mock.AsyncMock,
+                return_value=channel,
+            )
+        )
+        send_safely = self.enterContext(
+            patch("ctfbot.features.ctftime.send_safely", new_callable=mock.AsyncMock)
+        )
+        # Replace only the cog module's `datetime`, not the stdlib class.
+        clock = SimpleNamespace(datetime=SimpleNamespace(now=lambda tz: now))
+        with patch("ctfbot.features.ctftime.datetime", clock):
+            await cast(Any, self.cog.weekly_ctf_notification).coro(self.cog)
+        return send_safely
+
+    async def test_weekly_notification_runs_only_on_monday(self) -> None:
+        for now, expected_sends in (
+            (self.MONDAY - datetime.timedelta(days=1), 0),
+            (self.MONDAY, 1),
+        ):
+            with self.subTest(weekday=now.weekday()):
+                self.cog.client = mock.Mock()
+                self.cog.client.fetch_events.return_value = []
+
+                send_safely = await self.run_weekly(
+                    now=now, channel=SimpleNamespace(name="ctf", id=1)
+                )
+
+                self.assertEqual(send_safely.await_count, expected_sends)
+                self.assertEqual(
+                    self.cog.client.fetch_events.call_count, expected_sends
+                )
+
+    async def test_weekly_notification_skips_fetch_when_channel_is_unresolvable(
+        self,
+    ) -> None:
+        self.cog.client = mock.Mock()
+
+        send_safely = await self.run_weekly(now=self.MONDAY, channel=None)
+
+        self.cog.client.fetch_events.assert_not_called()
+        send_safely.assert_not_awaited()
+
+    async def test_weekly_notification_reports_fetch_failure_to_channel(
+        self,
+    ) -> None:
+        self.cog.client = mock.Mock()
+        self.cog.client.fetch_events.side_effect = ExternalAPIError("down")
+        channel = SimpleNamespace(name="ctf", id=1)
+
+        with self.assertLogs("ctfbot", level="ERROR") as logs:
+            send_safely = await self.run_weekly(now=self.MONDAY, channel=channel)
+
+        self.assertIn("Failed to fetch CTFtime events", logs.output[0])
+
+        send_safely.assert_awaited_once_with(
+            channel, "CTFtime からの取得に失敗しました。"
+        )

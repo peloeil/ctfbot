@@ -171,6 +171,8 @@ class AlpacaHackClient:
             records.extend(page_records)
             if len(page_records) < _PAGE_SIZE:
                 break
+            # Relies on AlpacaHack listing solves newest first; checking only the
+            # last row avoids parsing every page for users with long histories.
             if since and page_records[-1].solved_at.date() < since:
                 break
         return records
@@ -178,6 +180,8 @@ class AlpacaHackClient:
     def _parse_html(self, html: str) -> list[SolveRecord]:
         soup = BeautifulSoup(html, "html.parser")
         table = _find_solved_challenges_table(soup)
+        # Treated as zero solves rather than an error, so a markup change looks
+        # like an empty week; tolerating layout drift was preferred over failing.
         if table is None:
             return []
         records: list[SolveRecord] = []

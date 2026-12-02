@@ -169,6 +169,8 @@ async def archive_discussion_channel(
     creator_id: int,
 ) -> bool:
     try:
+        # The creator's own overwrite would outrank the @everyone deny below. It is
+        # matched by stored ID, not a member lookup, so departed creators are removed.
         overwrites = {
             target: overwrite
             for target, overwrite in discussion.overwrites.items()
@@ -197,7 +199,7 @@ async def archive_discussion_channel(
         await discussion.move(end=True, category=archive_category)
         return True
     except discord.NotFound:
-        # Already gone: success, keeps the periodic loop idempotent (docs/design.md)
+        # Already gone: success, keeps the periodic loop idempotent
         return True
     except discord.Forbidden:
         logger.warning(
@@ -225,7 +227,7 @@ async def delete_voice_channel(
         try:
             fetched = await bot.fetch_channel(channel_id)
         except discord.NotFound:
-            # Already gone: success, keeps the periodic loop idempotent (docs/design.md)
+            # Already gone: success, keeps the periodic loop idempotent
             return True
         except discord.Forbidden, discord.HTTPException:
             logger.warning(
@@ -240,7 +242,7 @@ async def delete_voice_channel(
         await channel.delete()
         return True
     except discord.NotFound:
-        # Already gone: success, keeps the periodic loop idempotent (docs/design.md)
+        # Already gone: success, keeps the periodic loop idempotent
         return True
     except discord.Forbidden, discord.HTTPException:
         logger.warning(
@@ -293,7 +295,7 @@ async def mark_message_closed(
         await message.edit(content=f"{CLOSED_HEADER}\n\n{message.content}")
         return True
     except discord.NotFound:
-        # Already gone: success, keeps the periodic loop idempotent (docs/design.md)
+        # Already gone: success, keeps the periodic loop idempotent
         return True
     except discord.Forbidden, discord.HTTPException:
         logger.warning(

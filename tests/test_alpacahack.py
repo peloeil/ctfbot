@@ -235,6 +235,102 @@ class AlpacaHackTest(unittest.TestCase):
         self.assertEqual(len(records), 11)
         self.assertEqual(get.call_count, 2)
 
+    @staticmethod
+    def solves_page(dates: list[str], *, prefix: str = "") -> Mock:
+        rows = "\n".join(
+            f'<tr><td><a href="/challenges/c{i}">c{i}</a></td><td>1 solves</td>'
+            f'<td><span aria-label="{date} 12:00 GMT+0"></span></td></tr>'
+            for i, date in enumerate(dates)
+        )
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.text = f"{prefix}<table>{rows}</table>"
+        return response
+
+    @patch("ctfbot.features.alpacahack.service.requests.Session.get")
+    def test_fetch_solve_records_stops_once_a_page_reaches_before_since(
+        self, get: Mock
+    ) -> None:
+        get.return_value = self.solves_page(["2026-06-16"] * 9 + ["2026-06-14"])
+
+        records = AlpacaHackClient(timezone=self.tz).fetch_solve_records(
+            "alice", since=datetime.date(2026, 6, 15), page_interval=0
+        )
+
+        self.assertEqual(len(records), 10)
+        get.assert_called_once()
+
+    @patch("ctfbot.features.alpacahack.service.requests.Session.get")
+    def test_fetch_solve_records_stops_after_20_pages(self, get: Mock) -> None:
+        get.return_value = self.solves_page(["2026-06-16"] * 10)
+
+        AlpacaHackClient(timezone=self.tz).fetch_solve_records("alice", page_interval=0)
+
+        self.assertEqual(get.call_count, 20)
+        self.assertEqual(get.call_args.kwargs["params"], {"solvesPage": 20})
+
+    @patch("ctfbot.features.alpacahack.service.requests.Session.get")
+    def test_fetch_solve_records_raises_external_api_error_on_http_error(
+        self, get: Mock
+    ) -> None:
+        response = Mock()
+        response.raise_for_status.side_effect = requests.HTTPError("503")
+        get.return_value = response
+
+        with self.assertRaises(ExternalAPIError):
+            AlpacaHackClient(timezone=self.tz).fetch_solve_records(
+                "alice", page_interval=0
+            )
+        get.assert_called_once()
+
+    @patch("ctfbot.features.alpacahack.service.requests.Session.get")
+    def test_fetch_solve_records_reads_table_after_solved_challenges_heading(
+        self, get: Mock
+    ) -> None:
+        unrelated = (
+            '<table><tr><td><a href="/x">Unrelated</a></td><td>-</td>'
+            '<td><span aria-label="2026-06-15 12:00 GMT+0"></span></td></tr></table>'
+        )
+        get.return_value = self.solves_page(
+            ["2026-06-15"], prefix=f"{unrelated}<h2>Solved Challenges</h2>"
+        )
+
+        records = AlpacaHackClient(timezone=self.tz).fetch_solve_records(
+            "alice", page_interval=0
+        )
+
+        self.assertEqual([record.challenge_name for record in records], ["c0"])
+
+    @patch("ctfbot.features.alpacahack.service.requests.Session.get")
+    def test_fetch_daily_challenge_falls_back_to_meta_description(
+        self, get: Mock
+    ) -> None:
+        index_response = Mock()
+        index_response.raise_for_status.return_value = None
+        index_response.text = r"""
+        <div><span>Today's Challenge</span>
+          <a href="/daily/challenges/example">
+            <span>alice</span><span>Example</span><span>Misc</span>
+            <span>Easy</span><span>10 solves</span>
+          </a>
+        </div>
+        <script>enqueue("[\"activeEndsAt\",\"2026-06-16T15:00:00.000Z\"]")</script>
+        """
+        challenge_response = Mock()
+        challenge_response.raise_for_status.return_value = None
+        challenge_response.text = r"""
+        <html><head><meta name="description" content="fallback"></head><body>
+          <h1>Example</h1>
+          <script>enqueue("[\"releaseAt\",[\"D\",1781449200000]]")</script>
+        </body></html>
+        """
+        get.side_effect = [index_response, challenge_response]
+
+        challenge = AlpacaHackClient(timezone=self.tz).fetch_daily_challenge()
+
+        assert challenge is not None
+        self.assertEqual(challenge.description, "fallback")
+
     def test_collect_weekly_summary_mixes_success_and_failure(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -476,6 +572,45 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
             send_safely.await_args_list[-1].kwargs["content"], "🦙 Daily AlpacaHack"
         )
 
+    async def test_daily_report_does_not_resend_after_send_failure(self) -> None:
+        self.client.fetch_daily_challenge.return_value = make_challenge()
+        send_safely = self.patch_report_destination(Mock())
+        send_safely.return_value = None
+
+        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+
+        send_safely.assert_awaited_once()
+
+    async def test_daily_report_skips_fetch_when_channel_is_unresolvable(
+        self,
+    ) -> None:
+        send_safely = self.patch_report_destination(None)
+
+        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+
+        self.client.fetch_daily_challenge.assert_not_called()
+        send_safely.assert_not_awaited()
+
+    async def test_daily_report_sends_nothing_without_active_challenge(self) -> None:
+        self.client.fetch_daily_challenge.return_value = None
+        send_safely = self.patch_report_destination(Mock())
+
+        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+
+        send_safely.assert_not_awaited()
+
+    async def test_daily_report_logs_fetch_failure_and_keeps_loop_alive(
+        self,
+    ) -> None:
+        self.client.fetch_daily_challenge.side_effect = ExternalAPIError("failed")
+        send_safely = self.patch_report_destination(Mock())
+
+        with self.assertLogs("ctfbot", level="ERROR"):
+            await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+
+        send_safely.assert_not_awaited()
+
     async def test_daily_report_mentions_configured_target(self) -> None:
         role = Mock(spec=discord.Role)
         role.mention = "<@&20>"
@@ -590,6 +725,43 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         send_safely.assert_not_awaited()
         self.client.fetch_solve_records.assert_not_called()
 
+    async def test_weekly_report_skips_scraping_when_channel_is_unresolvable(
+        self,
+    ) -> None:
+        self.db.add_alpacahack_user("alice", max_users=50)
+        send_safely = self.patch_report_destination(None)
+        clock = SimpleNamespace(datetime=SimpleNamespace(now=lambda tz: self.SUNDAY))
+
+        with patch("ctfbot.features.alpacahack.cog.datetime", clock):
+            await cast(Any, self.cog.weekly_solve_report).coro(self.cog)
+
+        self.client.fetch_solve_records.assert_not_called()
+        send_safely.assert_not_awaited()
+
+    async def test_weekly_report_logs_collection_failure_without_notifying_channel(
+        self,
+    ) -> None:
+        with (
+            patch(
+                "ctfbot.features.alpacahack.cog.collect_weekly_summary",
+                side_effect=RuntimeError("broken"),
+            ),
+            self.assertLogs("ctfbot", level="ERROR"),
+        ):
+            send_safely = await self.weekly_report(weekday_date=self.SUNDAY)
+
+        send_safely.assert_not_awaited()
+
+    async def test_solve_command_sends_summary_even_without_registered_users(
+        self,
+    ) -> None:
+        await cast(Any, self.cog.show_solves).callback(self.cog, self.interaction)
+
+        self.defer.assert_awaited_once()
+        embed = self.followup_send.await_args_list[-1].kwargs["embed"]
+        self.assertIn("0人/0人, 0 solves", embed.description)
+        self.assertEqual(embed.fields, [])
+
     async def test_daily_command_displays_current_challenge_without_reserving(
         self,
     ) -> None:
@@ -663,6 +835,38 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
             self.interaction, "登録数が上限(50人)に達しています。"
         )
         self.assertNotIn("new_user", self.db.list_alpacahack_users())
+        self.log_audit.assert_not_awaited()
+
+    async def test_add_trims_whitespace_and_rejects_empty_username(self) -> None:
+        await self.invoke_add("  alice  ")
+        await self.invoke_add("   ")
+
+        self.assertEqual(self.db.list_alpacahack_users(), ["alice"])
+        self.assertEqual(
+            self.send_interaction.await_args_list[-1].args,
+            (self.interaction, "ユーザー名が空です。"),
+        )
+        self.log_audit.assert_awaited_once()
+
+    async def test_del_removes_registered_user_and_records_audit(self) -> None:
+        self.db.add_alpacahack_user("alice", max_users=50)
+
+        await cast(Any, self.cog.del_user).callback(
+            self.cog, self.interaction, " alice "
+        )
+
+        self.assertEqual(self.db.list_alpacahack_users(), [])
+        self.send_interaction.assert_awaited_once_with(
+            self.interaction, "`alice` の登録を削除しました。"
+        )
+        self.log_audit.assert_awaited_once()
+
+    async def test_del_reports_unregistered_user_without_audit(self) -> None:
+        await cast(Any, self.cog.del_user).callback(self.cog, self.interaction, "bob")
+
+        self.send_interaction.assert_awaited_once_with(
+            self.interaction, "`bob` は登録されていません。"
+        )
         self.log_audit.assert_not_awaited()
 
     async def test_add_reports_already_registered_user(self) -> None:

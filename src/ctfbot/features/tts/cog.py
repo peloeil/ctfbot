@@ -122,6 +122,7 @@ def _is_sudoer(interaction: discord.Interaction, sudoer_role_id: int | None) -> 
 
 
 class TTS(commands.Cog):
+    # Not "/tts": that name collides with Discord's built-in text-to-speech command
     read = app_commands.Group(
         name="read",
         description="VC のテキストチャットを読み上げます。",
@@ -372,7 +373,8 @@ class TTS(commands.Cog):
         # No await between the checks above and play(), so the session stays current
         source = None
         try:
-            # before_options would be overridden by discord.py's own -loglevel warning
+            # before_options would be overridden by discord.py's own -loglevel warning.
+            # Piped from memory, not a temp file, so no post text is left on disk
             source = discord.FFmpegPCMAudio(
                 io.BytesIO(audio), pipe=True, options="-loglevel error"
             )
@@ -423,6 +425,7 @@ class TTS(commands.Cog):
             return
         if mentions_user(message.content, self.bot.user.id):
             return
+        # The author's name is not read: the per-user voice already identifies them
         text = build_speech_text(message.content, self.max_chars)
         if text is None:
             return
@@ -465,6 +468,7 @@ class TTS(commands.Cog):
             text = f"{name}さんが参加しました。"[: self.max_chars]
             try:
                 # System announcements have no source message or opted-in author.
+                # The voice is fixed so that the DB and catalog are never awaited here
                 session.queue.put_nowait(
                     SpeechItem(0, 0, text, self._effective_pool()[0])
                 )
@@ -539,7 +543,9 @@ class TTS(commands.Cog):
         await self._refresh_catalog()
         notes: list[str] = []
         async with self.lock:
-            # Checked under the lock so a concurrent /read ban cannot be overtaken
+            # Checked under the lock so a concurrent /read ban cannot be overtaken.
+            # Persisted in the DB rather than per session, so it survives reconnects
+            # and restarts
             try:
                 banned = await asyncio.to_thread(self.db.is_tts_banned, user_id)
             except RepositoryError:
@@ -562,6 +568,8 @@ class TTS(commands.Cog):
                 if not session.opted_in:
                     self._schedule_leave(session)
                 raise ServiceError("ボイスチャンネルに参加してから実行してください。")
+            # A session voice is never reassigned, even when a better one frees up:
+            # listeners tell authors apart by voice
             if user_id not in session.voices:
                 session.voices[user_id], notes = await self._assign_voice(
                     session, user_id
@@ -591,6 +599,8 @@ class TTS(commands.Cog):
         pool = self._effective_pool()
         if saved is None:
             return assign_auto_voice(user_id, pool, usage), notes
+        # An unusable saved row is kept so a temporary ENGINE change does not
+        # erase the preference
         if saved not in pool:
             notes.append(
                 f"設定した声（ID {saved}）は現在の候補にないため、自動の声を使います。"
@@ -833,7 +843,9 @@ class TTS(commands.Cog):
         await send_interaction(interaction, reply)
 
     def _members(self, interaction: discord.Interaction) -> str:
-        # No await, and no lock: a join in progress must not delay this reply
+        # No await, and no lock: a join in progress must not delay this reply.
+        # Credits and saved/auto status are left out: credits would crowd the
+        # message limit, and the status needs a DB read per participant
         guild = require_guild(interaction)
         session = self._require_session()
         channel = f"<#{session.channel_id}>"
@@ -850,6 +862,7 @@ class TTS(commands.Cog):
                 if member is not None
                 else "不明なメンバー"
             )
+            # Not a user mention: it renders as an unknown user when not cached
             mark = "（あなた）" if user_id == interaction.user.id else ""
             line = f"\n- {name}{mark}: {self._label(speaker_id)}"
             rest = total - shown - 1
@@ -891,6 +904,7 @@ class TTS(commands.Cog):
                 format_log_user(interaction.user),
             )
             raise ServiceError("声の設定を読み込めませんでした。") from None
+        # Read-only, so no lock: a /read join that is connecting must not delay it.
         # No await from here on, so both values are read at one instant
         session = self.session
         current = session.voices.get(user_id) if session is not None else None
@@ -941,7 +955,8 @@ class TTS(commands.Cog):
     async def voice_set_autocomplete(
         self, interaction: discord.Interaction, current: str
     ) -> list[app_commands.Choice[str]]:
-        # Answered from memory only; Discord allows 3 seconds per keystroke
+        # Answered from memory only; Discord allows 3 seconds per keystroke.
+        # Not static choices: the ENGINE's styles exceed Discord's limit of 25
         if not self._catalog_is_fresh():
             self._start_catalog_refresh()
         return [
@@ -982,6 +997,7 @@ class TTS(commands.Cog):
                     format_log_user(interaction.user),
                 )
                 raise ServiceError("声の設定を保存できませんでした。") from None
+            # Saved even when the voice is taken: the preference outlives this session
             session = self.session
             current = session.voices.get(user_id) if session is not None else None
             if session is None or current is None:
@@ -1050,6 +1066,8 @@ class TTS(commands.Cog):
         session = self._require_session()
         if interaction.user.id in session.opted_in or _can_manage(interaction):
             return session
+        # Commands affecting others otherwise need manage_guild, i.e. /sudo for
+        # sudoers. Skip is exempt: the item would be over before /sudo is done
         if allow_sudoer:
             if _is_sudoer(interaction, self.sudoer_role_id):
                 return session

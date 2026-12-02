@@ -344,6 +344,19 @@ class JoinAnnouncementTest(TTSTestCase):
                 await self.pump_until_spoken(count)
                 self.assertEqual(self.spoken()[-1], expected)
 
+    async def test_announcement_uses_first_pool_voice_in_catalog_not_personal_voice(
+        self,
+    ) -> None:
+        self.cog.catalog = tuple(v for v in VOICES if v.style_id != POOL[0])
+        self.cog.catalog_fetched_at = self.cog.clock()
+        await self.join(ALICE)
+        self.db.upsert_tts_voice(BOB, 11, 0)
+        await self.cog.on_voice_state_update(
+            self.member(BOB), self.voice_state(None), self.voice_state(CHANNEL_A)
+        )
+        await self.pump_until_spoken(1)
+        self.assertEqual(self.client.synthesize.call_args.args[1], POOL[1])
+
     async def test_full_queue_drops_announcement_without_replacing_posts(self) -> None:
         await self.join(ALICE)
         for message_id in range(MAX_QUEUE_SIZE):
@@ -599,6 +612,24 @@ class BanTest(TTSTestCase):
         self.assertIsNone(self.cog.session)
         self.voice_client.disconnect.assert_awaited_once_with(force=True)
 
+    async def test_only_successful_ban_and_unban_are_audited(self) -> None:
+        with mock.patch.object(tts_cog, "log_audit") as log_audit:
+            await self.run_member_command(self.cog.ban, self.interaction(ALICE), BOB)
+            await self.ban(BOB)
+            await self.ban(BOB)
+            await self.unban(BOB)
+            await self.unban(BOB)
+        self.assertEqual(
+            [
+                (call.kwargs["command_name"], call.kwargs["details"])
+                for call in log_audit.await_args_list
+            ],
+            [
+                ("read ban", [f"対象: user{BOB} ({BOB})"]),
+                ("read unban", [f"対象: user{BOB} ({BOB})"]),
+            ],
+        )
+
     async def test_repeated_ban_and_unban_are_reported(self) -> None:
         await self.ban(BOB)
         self.assertEqual(await self.ban(BOB), "既に読み上げを禁止しています。")
@@ -691,15 +722,16 @@ class MessageTest(TTSTestCase):
         await wait_until(lambda: self.client.synthesize.call_count == 1)
         self.assertEqual(self.spoken(), ["返信です"])
 
-    async def test_full_queue_drops_new_messages(self) -> None:
+    async def test_full_queue_drops_new_messages_and_logs_no_body(self) -> None:
         await self.cog.on_message(self.message(ALICE, "先頭", message_id=0))
         await wait_until(lambda: self.client.synthesize.call_count == 1)
         for index in range(MAX_QUEUE_SIZE):
             await self.cog.on_message(
                 self.message(ALICE, f"投稿{index}", message_id=index)
             )
-        with self.assertLogs("ctfbot", "WARNING"):
+        with self.assertLogs("ctfbot", "WARNING") as logs:
             await self.cog.on_message(self.message(ALICE, "溢れ", message_id=99))
+        self.assertNotIn("溢れ", "\n".join(logs.output))
         self.release.set()
         await self.pump_until_spoken(MAX_QUEUE_SIZE + 1)
         # Had the overflowing post been queued, it would precede the sentinel
@@ -744,6 +776,20 @@ class PlaybackTest(TTSTestCase):
         self.assertEqual(self.spoken(), ["失敗", "成功"])
         self.assertEqual(self.played_audio(), [b"RIFFsecond"])
         self.voice_client.finish()
+
+    async def test_failure_logs_do_not_contain_the_post_body(self) -> None:
+        self.client.synthesize.side_effect = [ExternalAPIError("down"), b"RIFFdata"]
+        await self.join(ALICE)
+        with self.assertLogs("ctfbot", "WARNING") as logs:
+            await self.cog.on_message(self.message(ALICE, "合成失敗", message_id=1))
+            await wait_until(lambda: self.client.synthesize.call_count == 1)
+            self.voice_client.play_error = discord.ClientException("reconnecting")
+            await self.cog.on_message(self.message(ALICE, "再生失敗", message_id=2))
+            await wait_until(lambda: self.ffmpeg.return_value.cleanup.call_count == 1)
+        output = "\n".join(logs.output)
+        self.assertEqual(len(logs.output), 2)
+        self.assertNotIn("合成失敗", output)
+        self.assertNotIn("再生失敗", output)
 
     async def test_after_called_twice_is_harmless(self) -> None:
         await self.join(ALICE)

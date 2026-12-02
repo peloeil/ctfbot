@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
 
@@ -12,8 +13,10 @@ from ctfbot.features.translate import (
     TranslationClient,
     build_prompt,
     choose_languages,
+    setup,
     validate_text,
 )
+from ctfbot.runtime import BotRuntime
 
 
 class PromptTest(unittest.TestCase):
@@ -284,6 +287,30 @@ class CogTest(unittest.IsolatedAsyncioTestCase):
         )
         self.engine.shutdown.assert_awaited_once()
 
+    async def test_failure_log_records_length_but_not_text(self) -> None:
+        self.engine.call.side_effect = ExternalAPIError("down")
+
+        with self.assertLogs("ctfbot", "WARNING") as logs:
+            await self._translate("secret text")
+
+        output = "\n".join(logs.output)
+        self.assertIn("chars=11", output)
+        self.assertNotIn("secret", output)
+
+    async def test_context_menu_translates_message_content(self) -> None:
+        self.engine.call.return_value = "translated"
+        message = mock.Mock(spec=discord.Message)
+        message.content = "こんにちは"
+
+        await self.cog.translate_message(self.interaction, message)
+
+        self.engine.call.assert_awaited_once_with(
+            self.client.translate, "こんにちは", "en", "ja"
+        )
+        args, kwargs = self.interaction.followup.send.await_args
+        self.assertEqual(args[0], "translated")
+        self.assertTrue(kwargs["ephemeral"])
+
     async def test_context_menu_rejects_message_without_text(self) -> None:
         message = mock.Mock(spec=discord.Message)
         message.content = " "
@@ -293,6 +320,21 @@ class CogTest(unittest.IsolatedAsyncioTestCase):
         self.interaction.response.defer.assert_not_awaited()
         args, _ = self.interaction.response.send_message.await_args
         self.assertEqual(args[0], "本文のあるメッセージを対象にしてください。")
+
+
+class SetupTest(unittest.IsolatedAsyncioTestCase):
+    async def test_feature_is_disabled_without_api_url(self) -> None:
+        bot = mock.Mock()
+        bot.add_cog = mock.AsyncMock()
+        bot.runtime = BotRuntime(
+            settings=cast(Any, SimpleNamespace(translate_api_url=None)),
+            db=mock.Mock(),
+        )
+
+        with self.assertLogs("ctfbot", "INFO"):
+            await setup(bot)
+
+        bot.add_cog.assert_not_awaited()
 
 
 if __name__ == "__main__":

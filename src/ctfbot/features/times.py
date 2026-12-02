@@ -60,6 +60,8 @@ class TimesChannels(
         except ServiceError as exc:
             await send_interaction(interaction, str(exc))
             return
+        # Not serialized: a concurrent create may duplicate the channel, which
+        # Discord allows and is cheap to clean up by hand.
         existing = discord.utils.get(category.text_channels, name=normalized)
         if existing is not None:
             await send_interaction(

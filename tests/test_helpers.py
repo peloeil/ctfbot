@@ -1,14 +1,59 @@
 import unittest
 from types import SimpleNamespace
+from typing import Any, cast
+from unittest import mock
 
+import discord
+
+from ctfbot.errors import ServiceError
 from ctfbot.helpers import (
     MAX_EMBED_DESCRIPTION_LENGTH,
+    MAX_MESSAGE_CONTENT_LENGTH,
+    fetch_member,
     format_log_channel,
     format_log_guild,
     format_log_role,
     format_log_user,
+    log_audit,
     paginate_lines,
+    require_guild,
+    resolve_messageable,
+    send_audit_message,
+    send_interaction,
+    send_safely,
 )
+from ctfbot.runtime import BotRuntime
+
+
+def http_error(status: int = 500) -> discord.HTTPException:
+    return discord.HTTPException(mock.Mock(status=status, reason="error"), "error")
+
+
+def messageable() -> Any:
+    channel = mock.Mock(spec=discord.TextChannel)
+    channel.send = mock.AsyncMock()
+    return channel
+
+
+def bot_with_channel(channel: object | None, bot_channel_id: int | None = 10) -> Any:
+    bot = mock.Mock()
+    bot.runtime = BotRuntime(
+        settings=cast(Any, SimpleNamespace(bot_channel_id=bot_channel_id)),
+        db=mock.Mock(),
+    )
+    bot.get_channel.return_value = channel
+    bot.fetch_channel = mock.AsyncMock(side_effect=discord.NotFound(mock.Mock(), ""))
+    return bot
+
+
+def interaction(*, responded: bool = False, channel_id: int | None = 2) -> Any:
+    value = mock.Mock()
+    value.user.id = 1
+    value.channel_id = channel_id
+    value.response.is_done.return_value = responded
+    value.response.send_message = mock.AsyncMock()
+    value.followup.send = mock.AsyncMock()
+    return value
 
 
 class LogEntityFormatTest(unittest.TestCase):
@@ -65,3 +110,134 @@ class PaginateLinesTest(unittest.TestCase):
         line = "x" * MAX_EMBED_DESCRIPTION_LENGTH
 
         self.assertEqual(paginate_lines(["", line]), [line])
+
+
+class RequireGuildTest(unittest.TestCase):
+    def test_command_outside_guild_is_rejected_with_user_message(self) -> None:
+        with self.assertRaisesRegex(ServiceError, "サーバー内で実行してください。"):
+            require_guild(cast(Any, SimpleNamespace(guild=None)))
+
+
+class SendInteractionTest(unittest.IsolatedAsyncioTestCase):
+    async def test_first_response_is_ephemeral_without_mentions(self) -> None:
+        target = interaction()
+
+        await send_interaction(target, "done")
+
+        target.response.send_message.assert_awaited_once()
+        kwargs = target.response.send_message.await_args.kwargs
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
+
+    async def test_deferred_interaction_is_answered_with_followup(self) -> None:
+        target = interaction(responded=True)
+
+        await send_interaction(target, "done", ephemeral=False)
+
+        target.response.send_message.assert_not_awaited()
+        kwargs = target.followup.send.await_args.kwargs
+        self.assertFalse(kwargs["ephemeral"])
+        self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
+
+    async def test_send_failure_is_logged_without_raising(self) -> None:
+        for error in (
+            discord.InteractionResponded(mock.Mock()),
+            discord.NotFound(mock.Mock(status=404, reason="Not Found"), ""),
+            http_error(),
+        ):
+            with self.subTest(error=type(error).__name__):
+                target = interaction()
+                target.response.send_message.side_effect = error
+                with self.assertLogs("ctfbot", level="ERROR"):
+                    await send_interaction(target, "done")
+
+
+class SendSafelyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_http_failure_returns_none(self) -> None:
+        channel = messageable()
+        channel.send.side_effect = http_error()
+
+        with self.assertLogs("ctfbot", level="ERROR"):
+            self.assertIsNone(await send_safely(channel, "hello"))
+
+
+class ResolveMessageableTest(unittest.IsolatedAsyncioTestCase):
+    async def test_unset_channel_resolves_to_none_without_lookup(self) -> None:
+        bot = bot_with_channel(messageable())
+
+        self.assertIsNone(await resolve_messageable(bot, None))
+        bot.get_channel.assert_not_called()
+
+    async def test_uncached_channel_is_fetched(self) -> None:
+        channel = messageable()
+        bot = bot_with_channel(None)
+        bot.fetch_channel = mock.AsyncMock(return_value=channel)
+
+        self.assertIs(await resolve_messageable(bot, 10), channel)
+
+    async def test_unresolvable_or_unmessageable_channel_is_none(self) -> None:
+        cases = {
+            "fetch fails": bot_with_channel(None),
+            "not messageable": bot_with_channel(
+                mock.Mock(spec=discord.CategoryChannel)
+            ),
+        }
+        for label, bot in cases.items():
+            with self.subTest(label), self.assertLogs("ctfbot", level="WARNING"):
+                self.assertIsNone(await resolve_messageable(bot, 10))
+
+
+class FetchMemberTest(unittest.IsolatedAsyncioTestCase):
+    async def test_lookup_failure_returns_none(self) -> None:
+        for error in (
+            discord.NotFound(mock.Mock(status=404, reason="Not Found"), ""),
+            discord.Forbidden(mock.Mock(status=403, reason="Forbidden"), ""),
+            http_error(),
+        ):
+            with self.subTest(error=type(error).__name__):
+                guild = mock.Mock()
+                guild.get_member.return_value = None
+                guild.fetch_member = mock.AsyncMock(side_effect=error)
+                self.assertIsNone(await fetch_member(guild, 1))
+
+
+class AuditMessageTest(unittest.IsolatedAsyncioTestCase):
+    async def test_audit_message_is_skipped_when_channel_is_unset(self) -> None:
+        bot = bot_with_channel(messageable(), bot_channel_id=None)
+
+        await send_audit_message(bot, ["line"])
+
+        bot.get_channel.assert_not_called()
+
+    async def test_long_audit_message_is_truncated_and_mentions_suppressed(
+        self,
+    ) -> None:
+        channel = messageable()
+        bot = bot_with_channel(channel)
+
+        await send_audit_message(bot, ["a" * 1000, "b" * 1000])
+
+        content = channel.send.await_args.args[0]
+        self.assertEqual(len(content), MAX_MESSAGE_CONTENT_LENGTH)
+        self.assertTrue(content.endswith("..."))
+        allowed = channel.send.await_args.kwargs["allowed_mentions"]
+        self.assertEqual(allowed.to_dict(), {"parse": []})
+
+    async def test_command_log_sanitizes_user_input_and_keeps_executor_mention(
+        self,
+    ) -> None:
+        channel = messageable()
+        bot = bot_with_channel(channel)
+
+        await log_audit(
+            bot,
+            interaction(channel_id=None),
+            command_name="ctf  <@2>",
+            details=["name: <@3>\nnext"],
+        )
+
+        self.assertEqual(
+            channel.send.await_args.args[0],
+            "📝 <@1> が unknown で `/ctf <@\u200b2>` を実行しました。\n"
+            "- name: <@\u200b3> next",
+        )

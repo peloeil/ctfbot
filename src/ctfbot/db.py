@@ -13,6 +13,11 @@ from ctfbot.features.ctfteam.models import (
 from ctfbot.features.sudo.models import SudoGrant
 
 CURRENT_SCHEMA_VERSION = 10
+# executescript() commits before running, so a script and its user_version bump
+# are not atomic: after a crash the same script runs again. Every script must
+# therefore survive a replay (IF NOT EXISTS, idempotent predicates on data
+# changes). Table rebuilds copy explicit columns and leave index recreation to
+# the final _SCHEMA_DDL pass.
 _MIGRATIONS: dict[int, str] = {
     1: """\
 CREATE TABLE IF NOT EXISTS audit_log_entry (
@@ -44,6 +49,8 @@ CREATE TABLE IF NOT EXISTS sudo_grant (
 CREATE INDEX IF NOT EXISTS idx_sudo_grant_expires
     ON sudo_grant (expires_at_unix);
 """,
+    # Rows from several guilds that collide on the new unique keys abort the
+    # migration instead of being merged; picking a survivor would lose state.
     3: """\
 BEGIN;
 CREATE TABLE ctf_team_campaign_v4 (
@@ -301,6 +308,8 @@ class Database:
         self._path = str(Path(path).expanduser().resolve())
         self._ensure_schema()
 
+    # A connection per call rather than a shared one: methods run in
+    # asyncio.to_thread workers, and sqlite3 connections must not cross threads.
     @contextmanager
     def _connection(self) -> Generator[sqlite3.Connection]:
         try:
@@ -469,6 +478,8 @@ class Database:
         extra_text: str | None,
         created_at_unix: int,
     ) -> bool:
+        # Not INSERT OR IGNORE: only a duplicate entry_id is expected; other
+        # constraint violations must surface as RepositoryError.
         with self._connection() as conn:
             cur = conn.execute(
                 "INSERT INTO audit_log_entry ("

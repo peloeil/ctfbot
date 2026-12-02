@@ -8,8 +8,6 @@ from ctfbot.helpers import fetch_member, sanitize_audit_text, send_audit_message
 from ctfbot.log import logger
 from ctfbot.runtime import get_runtime
 
-# 対象表記の決定 (docs/features/audit-log.md「Embed / メッセージ形式」)
-
 
 def _target_name(entry: discord.AuditLogEntry) -> str | None:
     for source in (entry.target, entry.changes.after, entry.changes.before):

@@ -152,6 +152,8 @@ class PodmanEngine:
             raise
 
     async def _run_podman(self, action: str) -> None:
+        # The CLI rather than the podman socket API: start/stop need no extra
+        # dependency
         try:
             process = await asyncio.create_subprocess_exec(
                 "podman",

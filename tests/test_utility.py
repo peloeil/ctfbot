@@ -327,6 +327,23 @@ class UtilityCommandsTest(unittest.IsolatedAsyncioTestCase):
         args, _ = self.interaction.response.send_message.await_args
         self.assertTrue(args[0].endswith("Channel 差分なし"))
 
+    async def test_perms_rejects_outside_guild_or_non_guild_channel(self) -> None:
+        self.interaction.guild.me = mock.Mock(spec=discord.Member)
+        self.interaction.channel = mock.Mock(spec=discord.DMChannel)
+
+        await self.invoke_perms()
+
+        args, kwargs = self.interaction.response.send_message.await_args
+        self.assertEqual(args[0], "チャンネル権限を確認できません。")
+        self.assertTrue(kwargs["ephemeral"])
+
+        self.interaction.response.is_done.return_value = False
+        self.interaction.guild = None
+        await self.invoke_perms()
+
+        args, _ = self.interaction.response.send_message.await_args
+        self.assertEqual(args[0], "サーバー内で実行してください。")
+
     async def test_perms_splits_into_two_pages_before_message_limit(self) -> None:
         role, channel = self.setup_perms_target(
             discord.Permissions.none(), mention="x" * 300

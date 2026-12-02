@@ -53,6 +53,8 @@ class ChatCompletionClient:
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
                     ],
+                    # Reasoning is maximized for answer quality; the free tier
+                    # is metered per request, not per token.
                     # Not reasoning_effort alone: some models ignore it and
                     # only think when enable_thinking is set.
                     # No max_tokens: reasoning tokens count against it and can
@@ -62,6 +64,7 @@ class ChatCompletionClient:
                     "chat_template_kwargs": {"enable_thinking": True},
                     "stream": False,
                 },
+                # Long read timeout: generation includes the reasoning phase.
                 timeout=(5, 180),
             )
             response.raise_for_status()
@@ -136,6 +139,10 @@ class AIChat(commands.Cog):
             or self.bot.user is None
         ):
             return
+        # The @ctfbot autocomplete lists the managed role next to the bot user
+        # and people often pick the role. Discord does not guarantee role
+        # mentions are exempt from the Message Content Intent, so without the
+        # intent such posts may arrive with empty content and go unanswered.
         role = message.guild.self_role
         prompt = parse_prompt(
             message.content, self.bot.user.id, role.id if role is not None else None

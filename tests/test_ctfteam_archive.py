@@ -242,6 +242,31 @@ class ArchiveCommandTest(ArchiveTestCase):
         self.assertIsNone(self.archived())
         self.discussion.send.assert_not_awaited()
 
+    async def test_role_delete_failure_keeps_campaign_unarchived(self) -> None:
+        self.create_closed()
+        interaction = self.make_interaction(guild=self.make_guild())
+        self.role.delete.side_effect = http_error(discord.Forbidden, 403)
+
+        with self.assertLogs("ctfbot", level="WARNING"):
+            await self.archive(interaction)
+
+        self.assertIsNone(self.archived())
+        self.discussion.send.assert_not_awaited()
+
+    async def test_failed_channel_archive_still_attempts_remaining_cleanup(
+        self,
+    ) -> None:
+        self.create_closed()
+        interaction = self.make_interaction(guild=self.make_guild())
+        self.discussion.edit.side_effect = http_error(discord.Forbidden, 403)
+
+        with self.assertLogs("ctfbot", level="WARNING"):
+            await self.archive(interaction)
+
+        self.voice.delete.assert_awaited_once()
+        self.role.delete.assert_awaited_once()
+        self.assertIsNone(self.archived())
+
     async def test_missing_archive_category_keeps_campaign_unarchived(self) -> None:
         self.create_closed()
         guild = self.make_guild()

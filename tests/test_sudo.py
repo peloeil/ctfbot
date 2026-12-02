@@ -10,6 +10,7 @@ import discord
 from discord.ext import commands, tasks
 
 from ctfbot.db import Database
+from ctfbot.errors import RepositoryError
 from ctfbot.features.sudo.cog import ROLE_ADD_ERROR, ROLE_REMOVE_ERROR, Sudo
 from ctfbot.features.sudo.models import SudoGrant
 from ctfbot.runtime import BotRuntime
@@ -132,6 +133,20 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.db.get_sudo_grant(USER_ID))
         member.add_roles.assert_not_awaited()
 
+    async def test_sudo_is_refused_when_roles_are_not_configured(self) -> None:
+        settings = cast(Any, self.cog.settings)
+        settings.admin_role_id = None
+        settings.sudoer_role_id = None
+        interaction, _, member, _ = self.make_interaction()
+
+        await self.run_sudo(interaction)
+
+        self.send_interaction.assert_awaited_once_with(
+            interaction, "sudo 機能が設定されていません。"
+        )
+        self.assertIsNone(self.db.get_sudo_grant(USER_ID))
+        member.add_roles.assert_not_awaited()
+
     async def test_sudo_does_not_convert_permanent_role_to_grant(self) -> None:
         admin_role = mock.Mock(spec=discord.Role, id=ADMIN_ROLE_ID)
         sudoer_role = mock.Mock(spec=discord.Role, id=SUDOER_ROLE_ID)
@@ -247,6 +262,23 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.db.get_sudo_grant(USER_ID), previous)
         self.send_interaction.assert_awaited_once_with(interaction, ROLE_ADD_ERROR)
 
+    async def test_sudo_reports_role_error_even_when_grant_rollback_fails(
+        self,
+    ) -> None:
+        interaction, _, member, _ = self.make_interaction()
+        member.add_roles.side_effect = forbidden()
+
+        with (
+            mock.patch.object(
+                self.db, "delete_sudo_grant", side_effect=RepositoryError("db down")
+            ),
+            self.assertLogs("ctfbot", level="ERROR"),
+        ):
+            await self.run_sudo(interaction)
+
+        self.send_interaction.assert_awaited_once_with(interaction, ROLE_ADD_ERROR)
+        self.log_audit.assert_not_awaited()
+
     async def test_unsudo_removes_role_and_grant(self) -> None:
         self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
         interaction, _, member, role = self.make_interaction()
@@ -259,6 +291,36 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
             interaction, "⏬ 管理者ロールを解除しました。"
         )
         self.log_audit.assert_awaited_once()
+
+    async def test_unsudo_does_not_require_sudoer_role(self) -> None:
+        self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
+        admin_role = mock.Mock(spec=discord.Role, id=ADMIN_ROLE_ID)
+        interaction, _, member, _ = self.make_interaction(
+            member_roles=[admin_role], configured_role=admin_role
+        )
+
+        await self.run_unsudo(interaction)
+
+        member.remove_roles.assert_awaited_once_with(admin_role)
+        self.assertIsNone(self.db.get_sudo_grant(USER_ID))
+
+    async def test_unsudo_treats_already_gone_role_as_removed(self) -> None:
+        for case in ("role deleted", "removal not found"):
+            with self.subTest(case=case):
+                self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 50, 200)
+                self.send_interaction.reset_mock()
+                interaction, guild, member, _ = self.make_interaction()
+                if case == "role deleted":
+                    guild.get_role.return_value = None
+                else:
+                    member.remove_roles.side_effect = not_found()
+
+                await self.run_unsudo(interaction)
+
+                self.assertIsNone(self.db.get_sudo_grant(USER_ID))
+                self.send_interaction.assert_awaited_once_with(
+                    interaction, "⏬ 管理者ロールを解除しました。"
+                )
 
     async def test_unsudo_without_grant_reports_not_elevated(self) -> None:
         interaction, _, member, _ = self.make_interaction()
@@ -298,9 +360,25 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(self.db.get_sudo_grant(USER_ID))
         member.remove_roles.assert_awaited_once_with(role)
-        channel, text = send_safely.await_args_list[-1].args[:2]
+        call = send_safely.await_args_list[-1]
+        channel, text = call.args[:2]
         self.assertIs(channel, resolve.return_value)
         self.assertEqual(text, "⏬ <@2> の管理者ロールを自動解除しました。")
+        self.assertEqual(
+            call.kwargs["allowed_mentions"].to_dict(),
+            discord.AllowedMentions.none().to_dict(),
+        )
+
+    async def test_expired_grant_is_kept_while_guild_is_unavailable(self) -> None:
+        grant = self.db.upsert_sudo_grant(USER_ID, ADMIN_ROLE_ID, 100, 200)
+        _, member, _, _, send_safely = self.expiry_fixtures()
+        self.bot.get_guild.return_value = None
+
+        await self.run_expiry_check(now=300)
+
+        self.assertEqual(self.db.get_sudo_grant(USER_ID), grant)
+        member.remove_roles.assert_not_awaited()
+        send_safely.assert_not_awaited()
 
     async def test_expired_grant_with_deleted_role_is_dropped_and_notified(
         self,

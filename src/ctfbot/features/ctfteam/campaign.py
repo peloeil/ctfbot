@@ -12,6 +12,8 @@ INPUT_DATETIME_FORMAT = "%Y-%m-%d %H:%M"
 
 
 def parse_datetime(raw: str, tz: datetime.tzinfo) -> datetime.datetime:
+    # Nonexistent or repeated DST wall times are deliberately not rejected; they
+    # resolve with ZoneInfo's default fold=0.
     try:
         return datetime.datetime.strptime(raw.strip(), INPUT_DATETIME_FORMAT).replace(
             tzinfo=tz

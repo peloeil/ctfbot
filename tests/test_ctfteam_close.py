@@ -149,6 +149,34 @@ class CloseCommandTest(CloseTestCase):
         )
         self.discussion.send.assert_not_awaited()
 
+    async def test_missing_discussion_channel_still_closes_without_snapshot(
+        self,
+    ) -> None:
+        self.create_active()
+        guild = self.make_guild()
+        guild.get_channel.side_effect = {9: self.recruit_channel, 6: self.voice}.get
+        interaction = self.make_interaction(guild=guild)
+
+        await self.close(interaction)
+
+        self.assertIsNotNone(self.db.find_closed_campaign_by_name(ctf_name="Example"))
+        self.discussion.send.assert_not_awaited()
+
+    async def test_snapshot_failure_keeps_campaign_closed(self) -> None:
+        self.create_active()
+        interaction = self.make_interaction(guild=self.make_guild())
+        self.discussion.send.side_effect = http_error(discord.HTTPException, 500)
+
+        with self.assertLogs("ctfbot", level="ERROR"):
+            await self.close(interaction)
+
+        self.assertIsNotNone(self.db.find_closed_campaign_by_name(ctf_name="Example"))
+        self.assertTrue(
+            interaction.followup.send.call_args.args[0].startswith(
+                "**Example** を終了しました。"
+            )
+        )
+
     async def test_command_outside_guild_asks_to_run_in_guild(self) -> None:
         self.create_active()
         interaction = self.make_interaction(guild=None)

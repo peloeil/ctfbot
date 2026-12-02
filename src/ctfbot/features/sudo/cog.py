@@ -66,6 +66,8 @@ class Sudo(commands.Cog):
                 is_renewal = grant is not None
                 now_unix = int(time.time())
                 expires_at_unix = now_unix + self.settings.sudo_duration_minutes * 60
+                # Record before add_roles: the reverse order leaves an untracked,
+                # never-revoked elevation if the DB write fails after the grant.
                 await asyncio.to_thread(
                     self.db.upsert_sudo_grant,
                     member.id,
@@ -112,6 +114,8 @@ class Sudo(commands.Cog):
     async def unsudo(self, interaction: discord.Interaction) -> None:
         try:
             guild = require_guild(interaction)
+            # No sudoer check: a member who lost the sudoer role while elevated
+            # must still be able to step down.
             member = self._require_member(interaction)
             lock = self._grant_locks[member.id]
             async with lock:
@@ -128,6 +132,8 @@ class Sudo(commands.Cog):
                     except discord.Forbidden, discord.HTTPException:
                         raise ServiceError(ROLE_REMOVE_ERROR) from None
 
+                # Delete only after removal so the expiry task can retry a
+                # failed removal; deleting first could leave the role behind.
                 await asyncio.to_thread(self.db.delete_sudo_grant, member.id)
         except ServiceError as exc:
             await send_interaction(interaction, str(exc))
@@ -167,6 +173,8 @@ class Sudo(commands.Cog):
 
     @staticmethod
     def _has_role(member: discord.Member, role_id: int) -> bool:
+        # Never match by name: `/ctfteam open` creates roles with any name and
+        # hands them out, so role names are forgeable.
         return any(role.id == role_id for role in member.roles)
 
     async def _resolve_sudo_role(
@@ -177,6 +185,8 @@ class Sudo(commands.Cog):
         grant: SudoGrant | None,
     ) -> tuple[discord.Role, SudoGrant | None]:
         if grant is not None:
+            # Keep the role saved at grant time even if ADMIN_ROLE_ID changed;
+            # following the new setting would leave the granted role unrevoked.
             granted_role = guild.get_role(grant.role_id)
             if granted_role is not None:
                 return granted_role, grant
@@ -186,6 +196,8 @@ class Sudo(commands.Cog):
         configured_role = guild.get_role(admin_role_id)
         if configured_role is None:
             raise ServiceError("付与対象のロールが見つかりません。")
+        # A holder without a grant got the role outside the bot; turning it into
+        # a grant would auto-revoke a permanent role.
         if self._has_role(member, configured_role.id):
             raise ServiceError("既に管理者ロールを保持しています。")
         return configured_role, None
@@ -207,6 +219,7 @@ class Sudo(commands.Cog):
                 previous_grant.expires_at_unix,
             )
         except RepositoryError:
+            # Only logged: the expiry task reclaims a leftover record later.
             logger.exception(
                 "Failed to restore sudo grant after role assignment failure: user=%s",
                 format_log_user(None, user_id),
@@ -237,6 +250,7 @@ class Sudo(commands.Cog):
     ) -> None:
         lock = self._grant_locks[candidate.user_id]
         async with lock:
+            # Re-read under the lock: the expired snapshot may predate a renewal.
             grant = await asyncio.to_thread(self.db.get_sudo_grant, candidate.user_id)
             if grant is None:
                 return
@@ -294,6 +308,7 @@ class Sudo(commands.Cog):
             return await guild.fetch_member(user_id), False
         except discord.NotFound:
             return None, True
+        # Other failures do not prove departure; keep the grant and retry.
         except discord.Forbidden, discord.HTTPException:
             return None, False
 

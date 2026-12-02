@@ -153,6 +153,8 @@ class CTFTeamCampaigns(
                 end_at_raw=end_at_raw,
                 timezone=self.settings.tzinfo,
             )
+            # create_campaign rechecks atomically; this early check only avoids
+            # creating Discord resources for a request that would be rejected.
             await asyncio.to_thread(
                 campaign.ensure_campaign_can_be_created,
                 self.db,
@@ -251,6 +253,7 @@ class CTFTeamCampaigns(
         assert role is not None
         assert discussion is not None
         role_assignment_failed = False
+        # The reaction handler may already have granted the role for the creator's ✅.
         if isinstance(creator, discord.Member) and role not in creator.roles:
             try:
                 await creator.add_roles(role)
@@ -626,6 +629,8 @@ class CTFTeamCampaigns(
     ) -> int | None:
         closed_at, archive_at = campaign.calculate_close()
 
+        # Discord first: closing the row first would drop it from the retry loop
+        # while the voice channel or recruitment message is left behind.
         ok = True
         recruit_ch = guild.get_channel(item.channel_id)
         if isinstance(recruit_ch, discord.TextChannel):

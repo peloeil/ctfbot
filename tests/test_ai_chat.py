@@ -440,3 +440,12 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("AI chat answered", output)
         self.assertIn("message_id=5", output)
         self.assertNotIn("質問", output)
+
+    async def test_failed_request_is_logged_without_prompt_text(self) -> None:
+        client = self._answer_with()
+        client.complete.side_effect = ExternalAPIError("failed")
+        with self.assertLogs("ctfbot", level="WARNING") as logs:
+            await self.chat.on_message(cast(Any, self.message))
+        output = "\n".join(logs.output)
+        self.assertIn("message_id=5", output)
+        self.assertNotIn("質問", output)

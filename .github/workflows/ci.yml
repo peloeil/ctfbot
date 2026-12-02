@@ -8,6 +8,11 @@ on:
     branches:
       - main
 
+# Separate jobs run in parallel and show which check failed; repeating the
+# environment setup per job is accepted for faster feedback.
+# setup-uv reads the Python version from .python-version.
+# --frozen installs from uv.lock as is: it neither updates the lockfile nor
+# checks that it matches pyproject.toml.
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -32,6 +37,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.0
       - run: uv sync --frozen
+      # Print the verbose test output only when the run fails.
       - run: |
           output=$(uv run -m unittest discover -s tests -q 2>&1) || {
             printf '%s\n' "$output"

@@ -1,3 +1,4 @@
+import datetime
 import os
 import tempfile
 import unittest
@@ -44,6 +45,30 @@ class ParseCampaignDraftTest(unittest.TestCase):
 
     def test_name_of_60_characters_is_accepted(self) -> None:
         self.assertEqual(parse(ctf_name="x" * 60).ctf_name, "x" * 60)
+
+    def test_ambiguous_local_times_around_dst_are_accepted_with_earlier_offset(
+        self,
+    ) -> None:
+        new_york = ZoneInfo("America/New_York")
+        cases = {
+            # 02:30 does not exist on 2026-03-08; read with the pre-switch EST offset.
+            "skipped": ("2026-03-08 02:30", "2026-03-08 07:30"),
+            # 01:30 occurs twice on 2026-11-01; the first (EDT) occurrence is used.
+            "repeated": ("2026-11-01 01:30", "2026-11-01 05:30"),
+        }
+        for label, (local, utc) in cases.items():
+            with self.subTest(label):
+                draft = campaign.parse_campaign_draft(
+                    ctf_name="Example",
+                    start_at_raw=local,
+                    end_at_raw="",
+                    timezone=new_york,
+                )
+
+                expected = datetime.datetime.strptime(utc, "%Y-%m-%d %H:%M").replace(
+                    tzinfo=datetime.UTC
+                )
+                self.assertEqual(draft.start_at_unix, int(expected.timestamp()))
 
     def test_invalid_input_is_rejected_with_reason(self) -> None:
         cases = {

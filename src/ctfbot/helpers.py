@@ -143,6 +143,8 @@ def paginate_lines(lines: Sequence[str]) -> list[str]:
     return [*pages, current] if current else pages
 
 
+# Callers sanitize user input themselves: sanitizing every line here would also
+# break the mentions the bot shows on purpose (e.g. the executor).
 async def send_audit_message(bot: commands.Bot, lines: Sequence[str]) -> None:
     runtime = get_runtime(bot)
     channel = await resolve_messageable(bot, runtime.settings.bot_channel_id)

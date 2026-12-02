@@ -2,6 +2,8 @@ import ast
 import unittest
 from pathlib import Path
 
+from ctfbot.cogs_loader import DEFAULT_EXTENSIONS
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "ctfbot"
 
@@ -145,3 +147,17 @@ class ArchitectureTest(unittest.TestCase):
                     parts[2] in features and parts[2] != owner,
                     f"{module_name(path)} imports {imported}",
                 )
+
+
+class ExtensionRegistrationTest(unittest.TestCase):
+    def test_every_feature_with_setup_is_loaded_by_default(self) -> None:
+        defined = set()
+        for path in (SRC / "features").rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            if any(
+                isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef)
+                and node.name == "setup"
+                for node in tree.body
+            ):
+                defined.add(module_name(path))
+        self.assertEqual(defined, set(DEFAULT_EXTENSIONS))

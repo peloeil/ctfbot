@@ -264,6 +264,26 @@ PRAGMA user_version = 3;
         )
         self.assertEqual(self.schema_version(), CURRENT_SCHEMA_VERSION)
 
+    def test_version_three_migration_refuses_rows_that_collide_across_guilds(
+        self,
+    ) -> None:
+        self.replace_with_version_three_data()
+        with sqlite3.connect(self.path) as conn:
+            conn.execute("INSERT INTO sudo_grant VALUES (2, 7, 9, 110, 220)")
+
+        with self.assertRaises(RepositoryError):
+            Database(self.path)
+
+        self.assertEqual(self.schema_version(), 3)
+        with sqlite3.connect(self.path) as conn:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM sudo_grant").fetchone()[0], 2
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM ctf_team_campaign").fetchone()[0],
+                1,
+            )
+
     def test_version_three_migration_replay_keeps_state(self) -> None:
         self.replace_with_version_three_data()
         Database(self.path)
