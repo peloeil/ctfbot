@@ -104,24 +104,37 @@ class CTFTimeClientTest(unittest.TestCase):
 
     @patch("ctfbot.features.ctftime.time.sleep")
     @patch("ctfbot.features.ctftime.requests.get")
-    def test_invalid_payloads_raise_after_retries(self, get: Mock, sleep: Mock) -> None:
+    def test_non_list_payload_raises_after_retries(
+        self, get: Mock, sleep: Mock
+    ) -> None:
+        get.return_value = self.response({"events": []})
+
+        with self.assertRaises(ExternalAPIError):
+            self.client.fetch_events(days=1, limit=1)
+
+        self.assertEqual(get.call_count, 2)
+
+    @patch("ctfbot.features.ctftime.requests.get")
+    def test_malformed_events_are_skipped_and_the_rest_returned(
+        self, get: Mock
+    ) -> None:
         valid = {"start": "2026-01-01T00:00:00Z", "finish": "2026-01-02T00:00:00Z"}
-        cases = {
-            "not a list": {"events": []},
-            "item is not an object": ["Example CTF"],
-            "missing start": [{"title": "x", "finish": valid["finish"]}],
-            "missing finish": [{"title": "x", "start": valid["start"]}],
-            "unparsable start": [{**valid, "start": "yesterday"}],
-        }
-        for label, payload in cases.items():
-            with self.subTest(label):
-                get.reset_mock()
-                get.return_value = self.response(payload)
+        get.return_value = self.response(
+            [
+                "Example CTF",
+                {"title": "no start", "finish": valid["finish"]},
+                {"title": "no finish", "start": valid["start"]},
+                {**valid, "title": "bad start", "start": "yesterday"},
+                {**valid, "title": "Valid CTF"},
+            ]
+        )
 
-                with self.assertRaises(ExternalAPIError):
-                    self.client.fetch_events(days=1, limit=1)
+        with self.assertLogs("ctfbot", level="WARNING") as logs:
+            events = self.client.fetch_events(days=1, limit=5)
 
-                self.assertEqual(get.call_count, 2)
+        self.assertEqual([event.title for event in events], ["Valid CTF"])
+        self.assertEqual(len(logs.output), 4)
+        get.assert_called_once()
 
     @patch("ctfbot.features.ctftime.requests.get")
     def test_event_without_title_or_url_uses_defaults(self, get: Mock) -> None:

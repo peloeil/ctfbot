@@ -66,14 +66,21 @@ class CTFTimeClient:
                 payload = response.json()
                 if not isinstance(payload, list):
                     raise ExternalAPIError("Unexpected CTFtime response.")
-                # One malformed event rejects (and retries) the whole response
-                # instead of silently dropping events from the notification.
-                return [self._parse_event(item) for item in payload]
+                return self._parse_events(payload)
             except (requests.RequestException, ValueError, ExternalAPIError) as exc:
                 last_error = exc
                 if attempt < self._max_retries:
                     time.sleep(self._backoff * attempt)
         raise ExternalAPIError("CTFtime からの取得に失敗しました。") from last_error
+
+    def _parse_events(self, payload: list[object]) -> list[CTFEvent]:
+        events: list[CTFEvent] = []
+        for item in payload:
+            try:
+                events.append(self._parse_event(item))
+            except (ValueError, ExternalAPIError) as exc:
+                logger.warning("Skipped malformed CTFtime event: %s", exc)
+        return events
 
     def _parse_event(self, item: object) -> CTFEvent:
         if not isinstance(item, dict):
