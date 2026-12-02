@@ -34,7 +34,7 @@ class CTFBot(commands.Bot):
         self.runtime = runtime
         self._extension_names = extensions
         self._has_announced_ready = False
-        self._shutdown_requested_by_sigint = False
+        self._shutdown_requested = False
 
     async def setup_hook(self) -> None:
         await load_cogs(self, self._extension_names)
@@ -73,7 +73,7 @@ class CTFBot(commands.Bot):
         await super().on_command_error(context, exception)
 
     async def close(self) -> None:
-        if self._shutdown_requested_by_sigint and not self.is_closed():
+        if self._shutdown_requested and not self.is_closed():
             now = datetime.datetime.now(self.runtime.settings.tzinfo)
             await self._send_status(
                 f"🔴 ctfbot が停止します ({now:%Y-%m-%d %H:%M:%S %Z})"
@@ -81,7 +81,7 @@ class CTFBot(commands.Bot):
         await super().close()
 
     def mark_shutdown_requested(self) -> None:
-        self._shutdown_requested_by_sigint = True
+        self._shutdown_requested = True
 
     async def _send_status(self, content: str) -> None:
         ch = await resolve_messageable(self, self.runtime.settings.bot_channel_id)
@@ -133,19 +133,25 @@ def create_bot(
 
 
 def run_bot(bot: CTFBot) -> None:
-    previous = signal.getsignal(signal.SIGINT)
+    signums = (signal.SIGINT, signal.SIGTERM)
+    previous = {signum: signal.getsignal(signum) for signum in signums}
 
-    def handle_sigint(signum: int, frame: FrameType | None) -> None:
+    def handle_shutdown(signum: int, frame: FrameType | None) -> None:
         bot.mark_shutdown_requested()
-        if previous is signal.SIG_IGN:
+        handler = previous[signal.Signals(signum)]
+        if handler is signal.SIG_IGN:
             return
-        if callable(previous):
-            previous(signum, frame)
+        if callable(handler):
+            handler(signum, frame)
             return
+        # Raise KeyboardInterrupt for SIGTERM too, so discord.py's run() closes
+        # the bot (sending the stop notice) instead of the process dying.
         signal.default_int_handler(signum, frame)
 
-    signal.signal(signal.SIGINT, handle_sigint)
+    for signum in signums:
+        signal.signal(signum, handle_shutdown)
     try:
         bot.run(bot.runtime.settings.discord_token, log_handler=None)
     finally:
-        signal.signal(signal.SIGINT, previous)
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)

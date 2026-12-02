@@ -148,4 +148,4 @@ podman create --name voicevox --restart no -p 127.0.0.1:50021:50021 docker.io/vo
 
 ## 接続・停止の通知
 
-初回の接続時に接続通知を送る（再接続では送らない）。停止通知は Ctrl+C（SIGINT）で止めたときだけ送り、SIGTERM などでは送らない。
+初回の接続時に接続通知を送る（再接続では送らない）。停止通知は SIGINT（Ctrl+C）か SIGTERM（systemctl stop など）で止めたときに送る。

@@ -180,21 +180,22 @@ class AppCommandErrorTest(unittest.IsolatedAsyncioTestCase):
 
 
 @contextlib.contextmanager
-def press_ctrl_c_during_run() -> Generator[mock.Mock]:
-    """Make CTFBot.run deliver one SIGINT; yields the handler installed before."""
-    previous = mock.Mock()
-    original = signal.signal(signal.SIGINT, previous)
+def signal_during_run(
+    signum: signal.Signals, previous: Any = signal.SIG_DFL
+) -> Generator[None]:
+    """Make CTFBot.run receive `signum` while `previous` was the installed handler."""
+    original = signal.signal(signum, previous)
 
     def run(*args: object, **kwargs: object) -> None:
-        handler = signal.getsignal(signal.SIGINT)
+        handler = signal.getsignal(signum)
         assert callable(handler)
-        handler(signal.SIGINT, None)
+        handler(signum, None)
 
     try:
         with mock.patch.object(CTFBot, "run", side_effect=run):
-            yield previous
+            yield
     finally:
-        signal.signal(signal.SIGINT, original)
+        signal.signal(signum, original)
 
 
 class StatusNotificationTest(unittest.IsolatedAsyncioTestCase):
@@ -226,29 +227,34 @@ class StatusNotificationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.sent_texts()), 1)
         self.assertIn("接続しました", self.sent_texts()[0])
 
-    async def test_stop_is_announced_after_sigint(self) -> None:
-        self.enterContext(press_ctrl_c_during_run())
-        run_bot(self.bot)
+    async def test_stop_is_announced_after_sigint_or_sigterm(self) -> None:
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signum.name):
+                self.bot = CTFBot(BotRuntime(settings=settings(), db=mock.Mock()))
+                self.send.reset_mock()
+                with signal_during_run(signum), self.assertRaises(KeyboardInterrupt):
+                    run_bot(self.bot)
 
-        await self.bot.close()
+                await self.bot.close()
 
-        self.assertEqual(len(self.sent_texts()), 1)
-        self.assertIn("停止します", self.sent_texts()[0])
+                self.assertEqual(len(self.sent_texts()), 1)
+                self.assertIn("停止します", self.sent_texts()[0])
 
-    async def test_stop_is_not_announced_without_sigint(self) -> None:
+    async def test_stop_is_not_announced_without_shutdown_signal(self) -> None:
         await self.bot.close()
 
         self.send.assert_not_awaited()
 
 
 class RunBotTest(unittest.TestCase):
-    def test_sigint_reaches_previous_handler_which_is_restored_after_run(
+    def test_signal_reaches_previous_handler_which_is_restored_after_run(
         self,
     ) -> None:
         bot = CTFBot(BotRuntime(settings=settings(), db=mock.Mock()))
+        previous = mock.Mock()
 
-        with press_ctrl_c_during_run() as previous:
+        with signal_during_run(signal.SIGTERM, previous):
             run_bot(bot)
 
-            previous.assert_called_once_with(signal.SIGINT, None)
-            self.assertIs(signal.getsignal(signal.SIGINT), previous)
+            previous.assert_called_once_with(signal.SIGTERM, None)
+            self.assertIs(signal.getsignal(signal.SIGTERM), previous)
