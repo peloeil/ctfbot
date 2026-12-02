@@ -26,7 +26,7 @@
 - ユーザー入力を含む送信は `AllowedMentions.none()` にし、監査通知に入れるユーザー入力には `sanitize_audit_text` をかける。
 - スキーマを変えるときは `_SCHEMA_DDL` を更新し、`CURRENT_SCHEMA_VERSION` を 1 増やして `_MIGRATIONS` に N → N+1 を追加する。新規 DB、旧 DB からの移行、同じ移行の再実行をテストする。
 - 新しい cog は `setup` を定義し、`DEFAULT_EXTENSIONS` に登録する。
-- `create_bot` の `extra_extensions` / `message_content` は下流プロジェクトの拡張口。リポジトリ内の利用がなくても維持する。
+- `create_bot` の `extra_extensions` / `message_content` は、開発者本人の別プロジェクトが ctfbot をライブラリとして使うための口。リポジトリ内の利用がなくても維持する。
 
 ## 書き方
 
