@@ -44,7 +44,7 @@ class ConfigTest(unittest.TestCase):
             settings.ctftime_notification_time, datetime.time(9, 0, tzinfo=tzinfo)
         )
 
-    def test_ctftime_and_sudo_settings_have_documented_defaults(self) -> None:
+    def test_ctftime_and_sudo_settings_have_defaults(self) -> None:
         settings = load_settings(environ=self.env())
         self.assertEqual(settings.ctftime_window_days, 14)
         self.assertEqual(settings.ctftime_event_limit, 20)
@@ -53,7 +53,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIsNone(settings.sudoer_role_id)
         self.assertEqual(settings.sudo_duration_minutes, 30)
 
-    def test_ai_chat_and_translate_settings_have_documented_defaults(self) -> None:
+    def test_ai_chat_and_translate_settings_have_defaults(self) -> None:
         settings = load_settings(environ=self.env())
         self.assertIsNone(settings.ai_chat_api_key)
         self.assertEqual(
@@ -65,7 +65,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.translate_model, "plamo-3-translate")
         self.assertEqual(settings.translate_max_chars, 2000)
 
-    def test_tts_settings_have_documented_defaults_and_are_disabled(self) -> None:
+    def test_tts_settings_have_defaults_and_are_disabled(self) -> None:
         settings = load_settings(environ=self.env())
         self.assertIsNone(settings.tts_voicevox_url)
         self.assertFalse(settings.tts_enabled)
@@ -134,6 +134,14 @@ class ConfigTest(unittest.TestCase):
     def test_empty_tts_max_chars_falls_back_to_default(self) -> None:
         settings = load_settings(environ=self.env(TTS_MAX_CHARS=""))
         self.assertEqual(settings.tts_max_chars, 100)
+
+    def test_log_level_is_case_insensitive(self) -> None:
+        settings = load_settings(environ=self.env(LOG_LEVEL="debug"))
+        self.assertEqual(settings.log_level, "DEBUG")
+
+    def test_unknown_log_level_is_rejected(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            load_settings(environ=self.env(LOG_LEVEL="verbose"))
 
     def test_whitespace_only_integer_is_rejected(self) -> None:
         with self.assertRaises(ConfigurationError):
