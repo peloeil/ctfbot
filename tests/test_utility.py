@@ -94,6 +94,25 @@ class UtilityCommandsTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(allowed.roles)
         self.assertFalse(allowed.replied_user)
 
+    async def test_help_list_over_message_limit_is_sent_in_several_messages(
+        self,
+    ) -> None:
+        self.bot.tree.get_commands.return_value = [
+            make_command(f"cmd{index:02}", "説明" * 30) for index in range(40)
+        ]
+
+        await self.invoke_help()
+
+        first = self.interaction.response.send_message.await_args.args[0]
+        rest = [call.args[0] for call in self.interaction.followup.send.await_args_list]
+        pages = [first, *rest]
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(len(page) <= MAX_MESSAGE_CONTENT_LENGTH for page in pages))
+        listed = "\n".join(pages).splitlines()
+        self.assertEqual(len(listed), 40)
+        self.assertTrue(listed[0].startswith("/cmd00 — "))
+        self.assertTrue(listed[-1].startswith("/cmd39 — "))
+
     async def test_help_details_include_usage_arguments_and_choices(self) -> None:
         @app_commands.command(
             name="open",
@@ -204,7 +223,7 @@ class UtilityCommandsTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(args[0], "サーバー内で実行してください。")
 
     async def test_help_send_failure_is_suppressed(self) -> None:
-        self.bot.tree.get_commands.return_value = []
+        self.bot.tree.get_commands.return_value = [make_command("perms", "権限表示")]
         self.interaction.response.send_message.side_effect = discord.HTTPException(
             mock.Mock(status=500, reason="Internal Server Error"), "boom"
         )

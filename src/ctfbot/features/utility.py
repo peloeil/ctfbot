@@ -5,7 +5,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ctfbot.helpers import MAX_MESSAGE_CONTENT_LENGTH, send_interaction
+from ctfbot.helpers import MAX_MESSAGE_CONTENT_LENGTH, paginate_lines, send_interaction
 
 _PERMISSION_NAMES = {
     "read_messages": "view_channel",
@@ -193,7 +193,8 @@ class UtilityCommands(commands.Cog):
                     lines.append(f"/{child.qualified_name} — {child.description}")
             elif isinstance(item, app_commands.Command):
                 lines.append(f"/{item.name} — {item.description}")
-        await send_interaction(interaction, "\n".join(sorted(lines)))
+        for page in paginate_lines(sorted(lines), MAX_MESSAGE_CONTENT_LENGTH):
+            await send_interaction(interaction, page)
 
     @app_commands.command(
         name="perms",

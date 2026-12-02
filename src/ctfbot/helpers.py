@@ -126,15 +126,17 @@ def sanitize_audit_text(value: object) -> str:
     return normalized.replace("<@", "<@\u200b")
 
 
-def paginate_lines(lines: Sequence[str]) -> list[str]:
+def paginate_lines(
+    lines: Sequence[str], limit: int = MAX_EMBED_DESCRIPTION_LENGTH
+) -> list[str]:
     pages: list[str] = []
     current = ""
     for line in lines:
         # Empty lines must be visited so separators between lines are preserved.
-        for start in range(0, len(line) or 1, MAX_EMBED_DESCRIPTION_LENGTH):
-            fragment = line[start : start + MAX_EMBED_DESCRIPTION_LENGTH]
+        for start in range(0, len(line) or 1, limit):
+            fragment = line[start : start + limit]
             candidate = current + "\n" + fragment if current else fragment
-            if current and len(candidate) > MAX_EMBED_DESCRIPTION_LENGTH:
+            if current and len(candidate) > limit:
                 pages.append(current)
                 current = fragment
             else:
