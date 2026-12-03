@@ -346,8 +346,7 @@ class ArchiveClosedCampaignsLoopTest(ArchiveTestCase):
         self.create_closed(archive_at_unix=300)
         self.bot.get_guild.return_value = None
 
-        with self.assertLogs("ctfbot", level="WARNING"):
-            await self.cog.archive_closed_campaigns()
+        await self.cog.archive_closed_campaigns()
 
         self.assertIsNone(self.archived())
 

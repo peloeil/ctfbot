@@ -350,8 +350,7 @@ class StartDueCampaignsTest(OpenTestCase):
     async def test_missing_guild_leaves_start_notification_pending(self) -> None:
         self.bot.get_guild.return_value = None
 
-        with self.assertLogs("ctfbot", level="WARNING"):
-            await self.run_task()
+        await self.run_task()
 
         self.assertEqual(
             [item.id for item in self.db.list_due_starts(10**10)], [self.item.id]

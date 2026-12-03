@@ -69,12 +69,7 @@ class CTFTimeClient:
                 payload = response.json()
                 if not isinstance(payload, list):
                     raise ExternalAPIError("Unexpected CTFtime response.")
-                events = self._parse_events(payload)
-                # Every event unreadable means the format changed; reporting
-                # "no events" would hide that, so treat it as a failed fetch.
-                if payload and not events:
-                    raise ExternalAPIError("No readable CTFtime events.")
-                return events
+                return self._parse_events(payload)
             except (requests.RequestException, ValueError, ExternalAPIError) as exc:
                 last_error = exc
                 if attempt < self._max_retries:

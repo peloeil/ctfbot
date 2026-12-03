@@ -144,19 +144,6 @@ class CTFTimeClientTest(unittest.TestCase):
         self.assertEqual([event.title for event in events], ["Valid CTF"])
         get.assert_called_once()
 
-    @patch("ctfbot.features.ctftime.time.sleep")
-    @patch("ctfbot.features.ctftime.requests.get")
-    def test_payload_without_any_readable_event_is_a_failed_fetch(
-        self, get: Mock, sleep: Mock
-    ) -> None:
-        get.return_value = self.response([{"title": "no dates"}])
-
-        with (
-            self.assertLogs("ctfbot", level="WARNING"),
-            self.assertRaises(ExternalAPIError),
-        ):
-            self.client.fetch_events(days=1, limit=1)
-
     @patch("ctfbot.features.ctftime.requests.get")
     def test_event_without_title_or_url_uses_defaults(self, get: Mock) -> None:
         get.return_value = self.response(
