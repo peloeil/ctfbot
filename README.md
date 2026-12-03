@@ -7,7 +7,6 @@ CTF コミュニティの Discord サーバーで動かしている bot。
 ## 起動
 
 ```bash
-uv sync --no-dev
 cp .env.example .env   # 初回のみ。値を埋める
 uv run --no-dev --locked --env-file .env -m ctfbot
 ```
