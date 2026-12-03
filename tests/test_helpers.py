@@ -81,15 +81,12 @@ class LogEntityFormatTest(unittest.TestCase):
 
 class PaginateLinesTest(unittest.TestCase):
     def test_input_within_limit_returns_one_page(self) -> None:
-        self.assertEqual(
-            paginate_lines(["first", "second"], MAX_EMBED_DESCRIPTION_LENGTH),
-            ["first\nsecond"],
-        )
+        self.assertEqual(paginate_lines(["first", "second"]), ["first\nsecond"])
 
     def test_over_limit_input_preserves_lines_within_page_limit(self) -> None:
         lines = ["a" * 2000, "b" * 2000, "c" * 2000]
 
-        pages = paginate_lines(lines, MAX_EMBED_DESCRIPTION_LENGTH)
+        pages = paginate_lines(lines)
 
         self.assertTrue(
             all(len(page) <= MAX_EMBED_DESCRIPTION_LENGTH for page in pages)
@@ -99,7 +96,7 @@ class PaginateLinesTest(unittest.TestCase):
     def test_line_over_limit_is_split_without_losing_content(self) -> None:
         line = "a" * (MAX_EMBED_DESCRIPTION_LENGTH * 2 + 1)
 
-        pages = paginate_lines([line], MAX_EMBED_DESCRIPTION_LENGTH)
+        pages = paginate_lines([line])
 
         self.assertTrue(
             all(len(page) <= MAX_EMBED_DESCRIPTION_LENGTH for page in pages)
@@ -107,14 +104,12 @@ class PaginateLinesTest(unittest.TestCase):
         self.assertEqual("".join(pages), line)
 
     def test_empty_input_returns_no_pages(self) -> None:
-        self.assertEqual(paginate_lines([], MAX_EMBED_DESCRIPTION_LENGTH), [])
+        self.assertEqual(paginate_lines([]), [])
 
     def test_page_boundary_does_not_return_empty_page(self) -> None:
         line = "x" * MAX_EMBED_DESCRIPTION_LENGTH
 
-        self.assertEqual(
-            paginate_lines(["", line], MAX_EMBED_DESCRIPTION_LENGTH), [line]
-        )
+        self.assertEqual(paginate_lines(["", line]), [line])
 
 
 class RequireGuildTest(unittest.TestCase):
