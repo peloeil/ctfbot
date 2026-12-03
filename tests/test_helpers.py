@@ -15,6 +15,7 @@ from ctfbot.helpers import (
     format_log_role,
     format_log_user,
     log_audit,
+    normalize_channel_name,
     paginate_lines,
     require_guild,
     resolve_messageable,
@@ -77,6 +78,26 @@ class LogEntityFormatTest(unittest.TestCase):
 
     def test_missing_id_omits_parentheses(self) -> None:
         self.assertEqual(format_log_user(None), "unknown")
+
+
+class NormalizeChannelNameTest(unittest.TestCase):
+    def test_lowercases_and_replaces_spaces(self) -> None:
+        self.assertEqual(normalize_channel_name("My CTF 2026"), "my-ctf-2026")
+
+    def test_preserves_japanese(self) -> None:
+        self.assertEqual(normalize_channel_name("ボードゲーム"), "ボードゲーム")
+
+    def test_replaces_symbols_and_underscores_and_collapses_dashes(self) -> None:
+        self.assertEqual(normalize_channel_name("a!!b__c--d"), "a-b-c-d")
+
+    def test_symbol_only_name_becomes_empty(self) -> None:
+        self.assertEqual(normalize_channel_name("、、、"), "")
+
+    def test_truncates_to_100_characters(self) -> None:
+        self.assertEqual(normalize_channel_name("A" * 101), "a" * 100)
+
+    def test_does_not_end_with_dash_after_truncation(self) -> None:
+        self.assertEqual(normalize_channel_name("a" * 99 + " b"), "a" * 99)
 
 
 class PaginateLinesTest(unittest.TestCase):

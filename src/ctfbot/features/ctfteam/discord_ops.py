@@ -1,4 +1,3 @@
-import re
 from typing import cast
 
 import discord
@@ -11,6 +10,7 @@ from ctfbot.helpers import (
     format_log_channel,
     format_log_role,
     format_timestamp_with_relative,
+    normalize_channel_name,
     send_safely,
 )
 from ctfbot.log import logger
@@ -44,12 +44,8 @@ def require_role_channel(
     return channel
 
 
-# Not helpers.normalize_channel_name: its ASCII-only rule turned CTF names
-# written in Japanese into the "ctf" fallback. times keeps the ASCII rule.
-def normalize_channel_name(ctf_name: str) -> str:
-    normalized = re.sub(r"(?:[^\w-]|_)+", "-", ctf_name.lower())
-    normalized = re.sub(r"-+", "-", normalized).strip("-")
-    return normalized[:MAX_CHANNEL_NAME_LENGTH].rstrip("-") or "ctf"
+def channel_base_name(ctf_name: str) -> str:
+    return normalize_channel_name(ctf_name) or "ctf"
 
 
 def pick_unique_channel_name(category: discord.CategoryChannel, base: str) -> str:
@@ -136,7 +132,7 @@ async def create_discussion_channel(
     creator: discord.Member | None,
     bot_member: discord.Member | None,
 ) -> discord.TextChannel:
-    base = normalize_channel_name(ctf_name)
+    base = channel_base_name(ctf_name)
     name = pick_unique_channel_name(category, base)
     return await guild.create_text_channel(
         name=name,
@@ -153,7 +149,7 @@ async def create_voice_channel(
     creator: discord.Member | None,
     bot_member: discord.Member | None,
 ) -> discord.VoiceChannel:
-    base = normalize_channel_name(ctf_name)
+    base = channel_base_name(ctf_name)
     name = pick_unique_channel_name(category, f"{base}-voice")
     return await guild.create_voice_channel(
         name=name,

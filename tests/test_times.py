@@ -86,6 +86,17 @@ class TimesChannelsTest(unittest.IsolatedAsyncioTestCase):
 
         create_text_channel.assert_awaited_once_with(name="a" * 99, category=category)
 
+    async def test_create_times_keeps_japanese_in_channel_name(self) -> None:
+        category = self.make_category()
+        guild, create_text_channel = self.make_guild(category)
+        interaction, _ = self.make_interaction(guild)
+
+        await self.create(interaction, "そた の times")
+
+        create_text_channel.assert_awaited_once_with(
+            name="そた-の-times", category=category
+        )
+
     async def test_create_times_notifies_audit_channel(self) -> None:
         guild, _ = self.make_guild(self.make_category())
         interaction, _ = self.make_interaction(guild)

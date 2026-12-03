@@ -64,31 +64,10 @@ class RequireRoleChannelTest(unittest.TestCase):
 
 
 class DiscordOpsTest(unittest.TestCase):
-    def test_normalize_channel_name_lowercases_and_replaces_spaces(self) -> None:
-        self.assertEqual(
-            discord_ops.normalize_channel_name("My CTF 2026"), "my-ctf-2026"
-        )
-
-    def test_normalize_channel_name_preserves_japanese(self) -> None:
-        self.assertEqual(
-            discord_ops.normalize_channel_name("ボードゲーム"), "ボードゲーム"
-        )
-
-    def test_normalize_channel_name_replaces_symbols_and_collapses_dashes(
+    def test_channel_base_name_falls_back_to_ctf_for_symbol_only_names(
         self,
     ) -> None:
-        self.assertEqual(discord_ops.normalize_channel_name("a!!b--c"), "a-b-c")
-
-    def test_normalize_channel_name_falls_back_for_symbols(self) -> None:
-        self.assertEqual(discord_ops.normalize_channel_name("!!!"), "ctf")
-
-    def test_normalize_channel_name_does_not_end_with_dash_after_truncation(
-        self,
-    ) -> None:
-        self.assertEqual(discord_ops.normalize_channel_name("a" * 99 + " b"), "a" * 99)
-
-    def test_normalize_channel_name_truncates_to_100_characters(self) -> None:
-        self.assertEqual(discord_ops.normalize_channel_name("A" * 101), "a" * 100)
+        self.assertEqual(discord_ops.channel_base_name("!!!"), "ctf")
 
     def test_pick_unique_channel_name_returns_unused_base(self) -> None:
         category = mock.Mock(spec=discord.CategoryChannel)
