@@ -333,7 +333,7 @@ class ArchiveClosedCampaignsLoopTest(ArchiveTestCase):
         self.create_closed("Waiting", archive_at_unix=10**10, message_id=4)
         self.bot.get_guild.return_value = self.make_guild()
 
-        await self.cog.archive_closed_campaigns.coro(self.cog)
+        await self.cog.archive_closed_campaigns()
 
         due = self.db.find_closed_campaign_by_name(ctf_name="Due", archived=True)
         waiting = self.db.find_closed_campaign_by_name(
@@ -347,7 +347,7 @@ class ArchiveClosedCampaignsLoopTest(ArchiveTestCase):
         self.bot.get_guild.return_value = None
 
         with self.assertLogs("ctfbot", level="WARNING"):
-            await self.cog.archive_closed_campaigns.coro(self.cog)
+            await self.cog.archive_closed_campaigns()
 
         self.assertIsNone(self.archived())
 
@@ -356,10 +356,10 @@ class ArchiveClosedCampaignsLoopTest(ArchiveTestCase):
         self.bot.get_guild.return_value = self.make_guild()
         self.discussion.edit.side_effect = http_error(discord.Forbidden, 403)
         with self.assertLogs("ctfbot", level="WARNING"):
-            await self.cog.archive_closed_campaigns.coro(self.cog)
+            await self.cog.archive_closed_campaigns()
         self.assertIsNone(self.archived())
 
         self.discussion.edit.side_effect = None
-        await self.cog.archive_closed_campaigns.coro(self.cog)
+        await self.cog.archive_closed_campaigns()
 
         self.assertIsNotNone(self.archived())

@@ -563,8 +563,8 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         channel = Mock()
         send_safely = self.patch_report_destination(channel)
 
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+        await self.cog.daily_challenge_report()
+        await self.cog.daily_challenge_report()
 
         send_safely.assert_awaited_once()
         self.assertEqual(send_safely.await_args_list[-1].args, (channel,))
@@ -577,8 +577,8 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         send_safely = self.patch_report_destination(Mock())
         send_safely.return_value = None
 
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+        await self.cog.daily_challenge_report()
+        await self.cog.daily_challenge_report()
 
         send_safely.assert_awaited_once()
 
@@ -587,7 +587,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         send_safely = self.patch_report_destination(None)
 
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+        await self.cog.daily_challenge_report()
 
         self.client.fetch_daily_challenge.assert_not_called()
         send_safely.assert_not_awaited()
@@ -596,7 +596,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         self.client.fetch_daily_challenge.return_value = None
         send_safely = self.patch_report_destination(Mock())
 
-        await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+        await self.cog.daily_challenge_report()
 
         send_safely.assert_not_awaited()
 
@@ -607,7 +607,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         send_safely = self.patch_report_destination(Mock())
 
         with self.assertLogs("ctfbot", level="ERROR"):
-            await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+            await self.cog.daily_challenge_report()
 
         send_safely.assert_not_awaited()
 
@@ -641,7 +641,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
                 )
                 send_safely = self.patch_report_destination(Mock())
 
-                await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+                await self.cog.daily_challenge_report()
 
                 kwargs = send_safely.await_args_list[-1].kwargs
                 self.assertEqual(
@@ -665,7 +665,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         send_safely = self.patch_report_destination(Mock())
 
         with self.assertLogs("ctfbot", level="WARNING"):
-            await cast(Any, self.cog.daily_challenge_report).coro(self.cog)
+            await self.cog.daily_challenge_report()
 
         kwargs = send_safely.await_args_list[-1].kwargs
         self.assertEqual(kwargs["content"], "🦙 Daily AlpacaHack")
@@ -683,7 +683,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
             patch("ctfbot.features.alpacahack.cog.datetime", clock),
             patch("ctfbot.features.alpacahack.service.time"),
         ):
-            await cast(Any, self.cog.weekly_solve_report).coro(self.cog)
+            await self.cog.weekly_solve_report()
         return send_safely
 
     SUNDAY = datetime.datetime(2026, 6, 21, tzinfo=datetime.UTC)
@@ -733,7 +733,7 @@ class AlpacaHackCommandTest(unittest.IsolatedAsyncioTestCase):
         clock = SimpleNamespace(datetime=SimpleNamespace(now=lambda tz: self.SUNDAY))
 
         with patch("ctfbot.features.alpacahack.cog.datetime", clock):
-            await cast(Any, self.cog.weekly_solve_report).coro(self.cog)
+            await self.cog.weekly_solve_report()
 
         self.client.fetch_solve_records.assert_not_called()
         send_safely.assert_not_awaited()

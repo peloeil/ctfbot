@@ -200,7 +200,7 @@ class OpenStartNoticeTest(OpenTestCase):
         self.bot.get_guild.return_value = self.guild
         self.guild.get_role.return_value = self.role
 
-        await self.cog.start_due_campaigns.coro(self.cog)
+        await self.cog.start_due_campaigns()
 
         self.discussion.send.assert_awaited_once()
 
@@ -323,7 +323,7 @@ class StartDueCampaignsTest(OpenTestCase):
         self.guild.get_role.return_value = self.role
 
     async def run_task(self) -> None:
-        await self.cog.start_due_campaigns.coro(self.cog)
+        await self.cog.start_due_campaigns()
 
     async def test_due_campaign_is_announced_once_across_runs(self) -> None:
         await self.run_task()

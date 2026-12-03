@@ -98,7 +98,7 @@ class SudoTest(unittest.IsolatedAsyncioTestCase):
 
     async def run_expiry_check(self, *, now: int) -> None:
         self.clock.time.return_value = now
-        await cast(Any, self.cog.revoke_expired_grants).coro(self.cog)
+        await self.cog.revoke_expired_grants()
 
     def expiry_fixtures(
         self,

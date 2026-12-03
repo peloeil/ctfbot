@@ -189,7 +189,7 @@ class CloseCommandTest(CloseTestCase):
 
 class CloseExpiredCampaignsLoopTest(CloseTestCase):
     async def run_loop(self) -> None:
-        await self.cog.close_expired_campaigns.coro(self.cog)
+        await self.cog.close_expired_campaigns()
 
     async def test_only_campaigns_past_their_end_are_closed(self) -> None:
         self.create_active("Expired", end_at_unix=200, message_id=3)

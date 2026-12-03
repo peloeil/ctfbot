@@ -286,7 +286,7 @@ class WeeklyNotificationTest(CogTestCase):
         # Replace only the cog module's `datetime`, not the stdlib class.
         clock = SimpleNamespace(datetime=SimpleNamespace(now=lambda tz: now))
         with patch("ctfbot.features.ctftime.datetime", clock):
-            await cast(Any, self.cog.weekly_ctf_notification).coro(self.cog)
+            await self.cog.weekly_ctf_notification()
         return send_safely
 
     async def test_weekly_notification_is_sent_on_monday(self) -> None:
