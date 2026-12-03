@@ -48,7 +48,6 @@ class ConfigTest(unittest.TestCase):
         settings = load_settings(environ=self.env())
         self.assertEqual(settings.ctftime_window_days, 14)
         self.assertEqual(settings.ctftime_event_limit, 20)
-        self.assertEqual(settings.ctftime_user_agent, "ctfbot/2.0 (+discord)")
         self.assertIsNone(settings.admin_role_id)
         self.assertIsNone(settings.sudoer_role_id)
         self.assertEqual(settings.sudo_duration_minutes, 30)

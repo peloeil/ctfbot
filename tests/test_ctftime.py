@@ -28,7 +28,6 @@ class CTFTimeClientTest(unittest.TestCase):
         self.tz = ZoneInfo("Asia/Tokyo")
         self.client = CTFTimeClient(
             timezone=self.tz,
-            user_agent="ctfbot-test",
             request_timeout=1,
             max_retries=2,
             retry_backoff=0.1,
@@ -59,7 +58,17 @@ class CTFTimeClientTest(unittest.TestCase):
         self.assertEqual(events[0].start.hour, 9)
         self.assertEqual(events[0].ctftime_url, "https://ctftime.org/event/1")
         get.assert_called_once()
-        self.assertEqual(get.call_args.kwargs["headers"]["User-Agent"], "ctfbot-test")
+
+    @patch("ctfbot.features.ctftime.requests.get")
+    def test_request_does_not_use_the_default_requests_user_agent(
+        self, get: Mock
+    ) -> None:
+        get.return_value = self.response([])
+
+        self.client.fetch_events(days=1, limit=1)
+
+        user_agent = get.call_args.kwargs["headers"]["User-Agent"]
+        self.assertNotIn("python-requests", user_agent)
 
     @patch("ctfbot.features.ctftime.requests.get")
     def test_fetch_events_parses_offset_datetime(self, get: Mock) -> None:
@@ -197,7 +206,6 @@ class CogTestCase(unittest.IsolatedAsyncioTestCase):
         self.finish = self.start + datetime.timedelta(hours=1)
         settings = SimpleNamespace(
             tzinfo=tz,
-            ctftime_user_agent="ctfbot-test",
             ctftime_channel_id=10,
             ctftime_notification_time=datetime.time(9, tzinfo=tz),
             ctftime_window_days=7,

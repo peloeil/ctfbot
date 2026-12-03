@@ -32,7 +32,6 @@ class Settings:
     ctftime_notification_time: datetime.time
     ctftime_window_days: int
     ctftime_event_limit: int
-    ctftime_user_agent: str
     ai_chat_api_key: str | None
     ai_chat_api_url: str
     ai_chat_model: str
@@ -252,10 +251,6 @@ def load_settings(
         ctftime_event_limit=_require_positive(
             _read_int(env, "CTFTIME_EVENT_LIMIT", 20), "CTFTIME_EVENT_LIMIT"
         ),
-        ctftime_user_agent=env.get(
-            "CTFTIME_USER_AGENT", "ctfbot/2.0 (+discord)"
-        ).strip()
-        or "ctfbot/2.0 (+discord)",
         ai_chat_api_key=env.get("AI_CHAT_API_KEY", "").strip() or None,
         ai_chat_api_url=env.get(
             "AI_CHAT_API_URL", "https://api.ai.sakura.ad.jp/v1/chat/completions"

@@ -31,18 +31,20 @@ class CTFEvent:
     ctftime_url: str
 
 
+# CTFtime answers requests' default User-Agent with 403.
+_USER_AGENT = "ctfbot"
+
+
 class CTFTimeClient:
     def __init__(
         self,
         *,
         timezone: datetime.tzinfo,
-        user_agent: str,
         request_timeout: int = 10,
         max_retries: int = 3,
         retry_backoff: float = 1.5,
     ) -> None:
         self._timezone = timezone
-        self._user_agent = user_agent
         self._timeout = request_timeout
         self._max_retries = max_retries
         self._backoff = retry_backoff
@@ -60,7 +62,7 @@ class CTFTimeClient:
             try:
                 response = requests.get(
                     url,
-                    headers={"User-Agent": self._user_agent},
+                    headers={"User-Agent": _USER_AGENT},
                     timeout=self._timeout,
                 )
                 response.raise_for_status()
@@ -145,10 +147,7 @@ class CTFTimeNotifications(commands.Cog):
         runtime = get_runtime(bot)
         self.bot = bot
         self.settings = runtime.settings
-        self.client = CTFTimeClient(
-            timezone=self.settings.tzinfo,
-            user_agent=self.settings.ctftime_user_agent,
-        )
+        self.client = CTFTimeClient(timezone=self.settings.tzinfo)
         self.weekly_ctf_notification.change_interval(
             time=self.settings.ctftime_notification_time
         )
