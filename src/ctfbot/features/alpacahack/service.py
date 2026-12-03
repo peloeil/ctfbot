@@ -17,7 +17,8 @@ _PAGE_SIZE = 10
 _DAILY_URL = "https://alpacahack.com/daily"
 _DAILY_CHALLENGE_PATH = re.compile(r"^/daily/challenges/[^/]+$")
 # Daily periods vary in length, so the site's own release and end times are
-# read rather than assuming a fixed duration.
+# read rather than assuming a fixed duration. They appear only in the page data
+# embedded in a script, not in the rendered HTML, hence the regexes.
 _DAILY_RELEASE_AT = re.compile(r'\\"releaseAt\\",\[\\"D\\",(\d+)\]')
 _DAILY_ACTIVE_ENDS_AT = re.compile(r'\\"activeEndsAt\\",\\"([^"\\]+)\\"')
 _ATTACHMENT_URL_PREFIX = "https://alpacahack-prod.s3.ap-northeast-1.amazonaws.com/"

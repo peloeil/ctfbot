@@ -320,6 +320,9 @@ class Database:
             raise RepositoryError(str(exc)) from exc
         try:
             conn.execute("PRAGMA foreign_keys = ON")
+            # WAL lets loops and commands read from their own threads while
+            # another writes; NORMAL is safe with WAL and can only lose the
+            # last commits on power loss, not corrupt the file.
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = NORMAL")
             conn.execute("PRAGMA busy_timeout = 5000")
