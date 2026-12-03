@@ -9,7 +9,7 @@ cp .env.example .env   # 初回のみ
 uv run --no-dev --locked --env-file .env -m ctfbot
 ```
 
-## Discord 側の準備
+## Discord の設定
 
 1. Developer Portal の Installation で `Guild Install` を有効にし、`Install Link` を `None` にする。bot の公開設定はオフにする。
 2. `Server Members Intent` を有効にする。VC 読み上げを使うなら `Message Content Intent` も有効にする。
@@ -26,13 +26,13 @@ uv run --no-dev --locked --env-file .env -m ctfbot
 
 作成時の権限はサーバー全体で、archive 時の権限はサーバー全体か親カテゴリで bot に持たせる。
 
-### ロール
+### ロールの設定
 
 - `ADMIN_ROLE_ID` と `SUDOER_ROLE_ID` は別のロールにする。
 - 管理者ロールには「サーバー管理」権限を付ける。
 - `ALPACAHACK_MENTION_ID` にロールを指定するなら、そのロールを「メンション可」にする。
 
-## 手で対応すること
+## トラブル対応
 
 - **warning ログが 1 分おきに続く**: 募集の開始通知・終了・archive が失敗している。bot の権限か、手動で消した募集のチャンネル・ロール・archive カテゴリを直す。
 - **募集作成の途中で落ちた**: 作りかけのチャンネル・ロールを手動で消す。
@@ -40,14 +40,14 @@ uv run --no-dev --locked --env-file .env -m ctfbot
 - **AlpacaHack の solve が全員 0 件になった**: サイト構造の変更に合わせてスクレイピングを直す。
 - **AI チャットの利用が増えた**: `src/ctfbot/features/ai_chat.py` の `MAX_MONTHLY_REQUESTS` に 1 人あたりの月間上限を入れる。さくらの AI Engine 側の利用枠も確認する。
 
-## 外部に送るデータ
+## 外部へのデータ送信
 
 - **AI チャット**: bot か bot の管理ロールをメンションした投稿の本文だけを、さくらの AI Engine に送る。
 - **翻訳**: 本文はローカルの llama.cpp にだけ送る。
 - **VC 読み上げ**: `/read join` した人の投稿の本文を、ローカルの VOICEVOX にだけ送る。
 - **AlpacaHack**: `/alpaca add` したユーザーの公開ページを取得する。
 
-## ローカルのコンテナ
+## コンテナの準備
 
 翻訳と VC 読み上げのコンテナは下のコマンドで作っておく。次の 3 つが要る。
 

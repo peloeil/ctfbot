@@ -8,13 +8,13 @@
 - テスト: 満たすべき振る舞い。振る舞いを変えるときは同じ変更でテストも直す
 - コードコメント: コードから読めない判断、特に採らなかった方法とその理由
 - コミット本文: 問題と変更理由
-- [README.md](README.md)・[.env.example](.env.example): 運用で手を動かすときに必要な事実（起動、Discord 側の準備、環境変数、手で対応すること、外部に出るもの）。これらに影響する変更では同じ変更で更新する
+- [README.md](README.md)・[.env.example](.env.example): 運用で手を動かすときに必要な事実（起動、Discord の設定、環境変数、トラブル対応、外部へのデータ送信）。これらに影響する変更では同じ変更で更新する
 
 仕様書や設計文書は置かない。
 
 ## プロジェクト固有の制約
 
-- 運用者は開発者本人の一人だけで、他のサーバーへの導入は想定しない。汎用化のための設定項目、他者向けの導入手順や説明は足さない。運用者の操作が必要な失敗は、README の「手で対応すること」に書く。
+- 運用者は開発者本人の一人だけで、他のサーバーへの導入は想定しない。汎用化のための設定項目、他者向けの導入手順や説明は足さない。運用者の操作が必要な失敗は、README の「トラブル対応」に書く。
 - 単一 guild 運用。コマンド登録先は `GUILD_ID`。
 - feature 間の相互 import を禁止する。`db.py` が feature から import できるのは `models.py` のみ。`db.py`・feature の `models.py`・`ctfteam/campaign.py`・`alpacahack/service.py`・`tts/service.py`・`tts/voicevox.py`・`podman.py` は Discord 非依存とし、`ctfteam/discord_ops.py` は DB 非依存とする。[静的検証](tests/test_architecture.py)で確認する。
 - 全 SQL は `db.py` の `Database` に集約する。`BotRuntime` は Settings と Database のみ保持し、外部 API クライアントは各 cog で生成する。
