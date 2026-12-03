@@ -48,21 +48,13 @@ class AppTest(unittest.IsolatedAsyncioTestCase):
         bot = CTFBot(self.runtime())
         self.assertFalse(bot.intents.message_content)
 
-    async def test_unknown_mention_command_is_ignored(self) -> None:
+    async def test_messages_are_not_parsed_as_prefix_commands(self) -> None:
         bot = CTFBot(self.runtime())
         with mock.patch.object(
-            commands.Bot, "on_command_error", new_callable=mock.AsyncMock
-        ) as parent:
-            await bot.on_command_error(mock.Mock(), commands.CommandNotFound("unknown"))
-        parent.assert_not_awaited()
-
-    async def test_other_command_errors_are_delegated_to_discord_py(self) -> None:
-        bot = CTFBot(self.runtime())
-        with mock.patch.object(
-            commands.Bot, "on_command_error", new_callable=mock.AsyncMock
-        ) as parent:
-            await bot.on_command_error(mock.Mock(), commands.CommandError("failed"))
-        parent.assert_awaited_once()
+            commands.Bot, "process_commands", new_callable=mock.AsyncMock
+        ) as process:
+            await bot.on_message(mock.Mock())
+        process.assert_not_awaited()
 
     async def test_setup_hook_syncs_commands_to_the_configured_guild_only(
         self,

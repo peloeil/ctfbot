@@ -129,9 +129,6 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.tzinfo = datetime.timezone(datetime.timedelta(hours=9))
         self.db = mock.Mock()
         self.bot.runtime = self._runtime(api_key="secret")
-        self.bot.get_context = mock.AsyncMock(
-            return_value=SimpleNamespace(command=None)
-        )
         self.chat = AIChat(cast(Any, self.bot))
         self.message = self._message()
 
@@ -280,19 +277,11 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
                 message.reply.assert_not_awaited()
         client.complete.assert_not_called()
 
-    async def test_command_invocation_is_not_answered(self) -> None:
-        client = self._answer_with()
-        self.bot.get_context.return_value.command = mock.Mock()
-        await self.chat.on_message(cast(Any, self.message))
-        self.message.reply.assert_not_awaited()
-        client.complete.assert_not_called()
-
     async def test_missing_token_disables_listener(self) -> None:
         self.bot.runtime = self._runtime(api_key=None)
         disabled = AIChat(cast(Any, self.bot))
         await disabled.on_message(cast(Any, self.message))
         self.message.reply.assert_not_awaited()
-        self.bot.get_context.assert_not_awaited()
 
     async def test_mention_without_question_asks_for_one(self) -> None:
         client = self._answer_with()

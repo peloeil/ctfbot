@@ -65,14 +65,10 @@ class CTFBot(commands.Bot):
             format_log_channel(interaction.channel, interaction.channel_id),
         )
 
-    async def on_command_error(
-        self, context: commands.Context, exception: commands.CommandError
-    ) -> None:
-        # With the when_mentioned prefix, every AI chat mention is also parsed
-        # as a prefix command; its CommandNotFound is expected, not an error.
-        if isinstance(exception, commands.CommandNotFound):
-            return
-        await super().on_command_error(context, exception)
+    async def on_message(self, message: discord.Message) -> None:
+        # Only application commands exist, so messages are not parsed as prefix
+        # commands; cog listeners still receive every message.
+        return
 
     async def close(self) -> None:
         if self._shutdown_requested and not self.is_closed():

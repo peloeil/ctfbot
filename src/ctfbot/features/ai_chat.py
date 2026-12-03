@@ -150,9 +150,6 @@ class AIChat(commands.Cog):
         if prompt is None:
             return
         try:
-            context = await self.bot.get_context(message)
-            if context.command is not None:
-                return
             if not prompt:
                 await self._reply(message, "メンションに続けて質問を書いてください。")
                 return
