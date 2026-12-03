@@ -14,14 +14,14 @@ uv run --no-dev --locked --env-file .env -m ctfbot
 
 - `.env` に不正な値があると起動しない。
 - DB のスキーマは起動時に自動で移行する。bot より新しいバージョンの DB だと起動しない。
-- Ctrl+C か SIGTERM（`systemctl stop` など）で止めると、`BOT_CHANNEL_ID` に停止を通知してから終わる。
+- Ctrl+C か SIGTERM（`systemctl stop` など）で止めると、`BOT_CHANNEL_ID` に停止を通知してから終了する。
 
 ## Discord 側の準備（作り直すとき）
 
-1. Developer Portal の Installation で `Guild Install` を有効にし、`Install Link` を `None` にする。Bot の公開設定はオフにする。
-2. `Server Members Intent` を有効にする。VC 読み上げを使うなら `Message Content Intent` も有効にする。有効にしていないと起動できない。
+1. Developer Portal の Installation で `Guild Install` を有効にし、`Install Link` を `None` にする。bot の公開設定はオフにする。
+2. `Server Members Intent` を有効にする。VC 読み上げを使うなら `Message Content Intent` も有効にする。有効にしないと起動しない。
 3. OAuth2 の scope に `bot` と `applications.commands` を選び、生成された URL から招待する。
-4. 下の権限を付与し、Bot のロールを募集ロール・管理者ロールより上に置く。付与状態は `/perms` で確認できる。
+4. 下の権限を付与し、bot のロールを募集ロール・管理者ロールより上に置く。付与状態は `/perms` で確認できる。
 
 サーバーの権限は、`@everyone` を「チャンネルを見る」「メッセージ履歴を読む」だけにし、投稿・VC・コマンドはメンバーロールで許可する前提で作っている。
 
@@ -30,10 +30,10 @@ uv run --no-dev --locked --env-file .env -m ctfbot
 | View Channels / Read Message History / Send Messages / Embed Links / Add Reactions | 通知・応答・募集メッセージ |
 | Send Messages in Threads / Create Public Threads / Create Private Threads / Send Voice Messages / Create Polls | archive したチャンネルでの禁止設定 |
 | Manage Channels / Manage Roles | 募集・times のチャンネルとロール |
-| View Audit Log | 監査ログの保存。この権限がないと監査ログが届かず、エラーも出ない |
+| View Audit Log | 監査ログの保存。この権限がないと監査ログのイベントを受け取れず、エラーも出ない |
 | Connect / Speak / Video | CTF 用 VC の権限設定、VC 読み上げ |
 
-チャンネルの権限上書きに使う権限は Bot 自身も持っている必要がある。作成時はサーバー全体で、archive 時はサーバー全体か親カテゴリで持たせる。
+チャンネルの権限を上書きするには、その権限を bot 自身も持っている必要がある。作成時はサーバー全体で、archive 時はサーバー全体か親カテゴリで持たせる。
 
 ### ロール
 
@@ -44,7 +44,7 @@ uv run --no-dev --locked --env-file .env -m ctfbot
 
 ## 手で対応すること
 
-- **warning ログが 1 分おきに続く**: 募集の開始通知・終了・archive が失敗し、再試行を続けている。原因は bot の権限不足、募集のチャンネルやロールを手で消した、archive カテゴリを消した、のいずれか。ログの内容に合わせて直す。
+- **warning ログが 1 分おきに続く**: 募集の開始通知・終了・archive が失敗し、再試行を続けている。原因は bot の権限不足か、募集のチャンネル・ロール・archive カテゴリを手で消したことのどちらか。ログの内容に合わせて直す。
 - **募集作成の途中で落ちた**: 作りかけのチャンネル・ロールが残ることがある。手動で消す。
 - **監査ログの DB が大きくなった**: 自動削除はないので、期間を決めて手動で消す。
 - **AlpacaHack の solve が全員 0 件になった**: サイト構造が変わった可能性がある。スクレイピングを直す。
@@ -90,6 +90,6 @@ podman create --name voicevox --restart no -p 127.0.0.1:50021:50021 docker.io/vo
 ```
 
 - ホストに ffmpeg と libopus が必要。
-- ENGINE のアクセスログには本文が残り得るので、外部に公開しない。
-- メモリの使用量は、VVM ごとにそれまで読み上げた最も長い文に合わせて増え、止めるまで減らない。既定の設定（2 VVM、上限 100 文字）で最大約 2 GB になる。`TTS_SPEAKER_IDS` に声を加えるときは、すでに使っている VVM に入っている声から選ぶ。
+- ENGINE のアクセスログには本文が残ることがあるので、外部に公開しない。
+- メモリ使用量は、VVM（声のモデルのファイル）ごとにそれまで読み上げた文の最大長に応じて増え、止めるまで減らない。既定の設定（2 VVM、上限 100 文字）で最大約 2 GB になる。`TTS_SPEAKER_IDS` に声を加えるときは、すでに使っている VVM に入っている声から選ぶ。
 - 声を加えるときは [VOICEVOX 利用規約](https://voicevox.hiroshiba.jp/term/)と各キャラクターの規約を確認する。bot は「VOICEVOX:キャラクター名」の表記しか出せないので、別の表記を求めるキャラクターは入れない。
