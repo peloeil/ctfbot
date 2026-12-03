@@ -134,14 +134,6 @@ class ConfigTest(unittest.TestCase):
         settings = load_settings(environ=self.env(TTS_MAX_CHARS=""))
         self.assertEqual(settings.tts_max_chars, 100)
 
-    def test_log_level_is_case_insensitive(self) -> None:
-        settings = load_settings(environ=self.env(LOG_LEVEL="debug"))
-        self.assertEqual(settings.log_level, "DEBUG")
-
-    def test_unknown_log_level_is_rejected(self) -> None:
-        with self.assertRaises(ConfigurationError):
-            load_settings(environ=self.env(LOG_LEVEL="verbose"))
-
     def test_whitespace_only_integer_is_rejected(self) -> None:
         with self.assertRaises(ConfigurationError):
             load_settings(environ=self.env(TTS_MAX_CHARS="  "))

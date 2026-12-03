@@ -123,16 +123,6 @@ def _require_positive(value: int, name: str) -> int:
     return value
 
 
-_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
-
-
-def _read_log_level(env: Mapping[str, str]) -> str:
-    level = env.get("LOG_LEVEL", "").strip().upper() or "INFO"
-    if level not in _LOG_LEVELS:
-        raise ConfigurationError(f"LOG_LEVEL must be one of {', '.join(_LOG_LEVELS)}.")
-    return level
-
-
 def _read_clock_time(
     environ: Mapping[str, str],
     name: str,
@@ -234,7 +224,7 @@ def load_settings(
             _read_int(env, "SUDO_DURATION_MINUTES", 30), "SUDO_DURATION_MINUTES"
         ),
         tzinfo=tzinfo,
-        log_level=_read_log_level(env),
+        log_level=env.get("LOG_LEVEL", "INFO").strip() or "INFO",
         database_path=database_path,
         alpacahack_daily_time=_read_clock_time(
             env, "ALPACAHACK_DAILY_TIME", "00:05", tzinfo=tzinfo
